@@ -10,6 +10,9 @@
 #include <windowsx.h>
 //-----------------------------------
 
+std::random_device rd;
+std::mt19937 dre{ rd() };
+
 CGameFramework::CGameFramework()
 {
 	m_nRTVDescIncrementSize = 0;

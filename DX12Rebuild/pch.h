@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <functional>
 #include <ranges>
+#include <random>
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
 #include <algorithm>

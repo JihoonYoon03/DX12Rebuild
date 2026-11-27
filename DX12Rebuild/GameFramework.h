@@ -18,6 +18,8 @@ enum class EGameStage;
 class CUiScene;
 //-----------------------------------
 
+extern std::mt19937 dre;
+
 //-----------------------------------
 //[流立 累己茄 内靛]
 class CGameFramework

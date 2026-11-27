@@ -94,6 +94,7 @@ public:
 
 	void SetHeightMap(std::shared_ptr<CHeightMapImage>& pHeightMapImage);
 
+	HRESULT CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice, const ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
 	HRESULT GenerateTerrain(const GraphicsResources& graphics, bool normalMapping = false);
 
 	float GetHeightAt(float x, float z) const;
@@ -114,6 +115,8 @@ private:
 	int									m_nColSlice;
 	int									m_nRowSlice;
 	float								m_fTiling;
+	float								m_maxHeight = std::numeric_limits<float>::lowest();
+	float								m_minHeight = std::numeric_limits<float>::infinity();
 
 	std::shared_ptr<CHeightMapImage>	m_spHeightMapImage;
 
@@ -121,6 +124,11 @@ private:
 
 	std::unique_ptr<CTexture>			m_upTerrainTex;
 	std::unique_ptr<CTexture>			m_upNormalMap;
+
+	UINT								m_nPlantsCreated;
+	ComPtr<ID3D12Resource>				m_cpPlantsUploadBuffer;
+	UINT8*								m_pMappedPlantsUploadBuffer;
+	D3D12_VERTEX_BUFFER_VIEW			m_PlantsBufferView;
 };
 
 // -------------------------------------------

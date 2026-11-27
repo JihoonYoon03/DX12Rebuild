@@ -23,6 +23,12 @@ struct VertexTexNormal
 	XMFLOAT3 normal;
 };
 
+struct BillboardInput
+{
+	XMFLOAT3 pos;
+	XMFLOAT2 size;
+};
+
 struct CB_GameObjInfo
 {
 	XMFLOAT4X4	xmf4x4World;

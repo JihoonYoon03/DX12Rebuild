@@ -3,7 +3,7 @@
 #include "GameObject.h"
 
 
-D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateDefaultPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc)
+D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateDefaultPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc, UINT numElements)
 {
 	//PSO Creation
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc;
@@ -56,7 +56,7 @@ D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateDefaultPipelineState(const D3D12_INPUT_
 
 	D3D12_INPUT_LAYOUT_DESC inputDesc;
 	::ZeroMemory(&inputDesc, sizeof(D3D12_INPUT_LAYOUT_DESC));
-	inputDesc.NumElements = 4;
+	inputDesc.NumElements = numElements;
 	inputDesc.pInputElementDescs = inputElemDesc;
 
 	psoDesc.InputLayout = inputDesc;
@@ -119,7 +119,7 @@ CShader::~CShader()
 
 HRESULT CShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 {
-	D3D12_ROOT_PARAMETER rootParams[6];
+	D3D12_ROOT_PARAMETER rootParams[7];
 
 	//b0: World, WorldInv
 	D3D12_DESCRIPTOR_RANGE ObjectDescRange;
@@ -199,6 +199,19 @@ HRESULT CShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 	rootParams[5].DescriptorTable.pDescriptorRanges = &descRange3;
 	rootParams[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
+	//빌보드 부쉬용
+	D3D12_DESCRIPTOR_RANGE descRange4;
+	descRange4.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	descRange4.NumDescriptors = 1;
+	descRange4.BaseShaderRegister = 3;
+	descRange4.RegisterSpace = 0;
+	descRange4.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+	rootParams[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[6].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[6].DescriptorTable.pDescriptorRanges = &descRange4;
+	rootParams[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
 	//Static Sampler
 	D3D12_STATIC_SAMPLER_DESC samplerDesc;
 	samplerDesc.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
@@ -217,7 +230,7 @@ HRESULT CShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 
 	D3D12_ROOT_SIGNATURE_DESC rootSigDesc;
 	::ZeroMemory(&rootSigDesc, sizeof(D3D12_ROOT_SIGNATURE_DESC));
-	rootSigDesc.NumParameters = 6;
+	rootSigDesc.NumParameters = 7;
 	rootSigDesc.pParameters = rootParams;
 	rootSigDesc.NumStaticSamplers = 1;
 	rootSigDesc.pStaticSamplers = &samplerDesc;
@@ -254,7 +267,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	if (FAILED(hr)) return hr;
 
 	//Input Layout
-	static D3D12_INPUT_ELEMENT_DESC inputElemDesc[4];
+	D3D12_INPUT_ELEMENT_DESC inputElemDesc[4];
 	inputElemDesc[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
 	inputElemDesc[1] = { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
 	inputElemDesc[2] = { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 };
@@ -372,6 +385,32 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
 	hr = cpDevice->CreateGraphicsPipelineState(&psoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::MaskedUI].ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) return hr;
+
+	//Billboard PSO
+	D3D12_INPUT_ELEMENT_DESC inputElemDescBillboard[2];
+	inputElemDescBillboard[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 0 };
+	inputElemDescBillboard[1] = { "SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 0 };
+
+	auto billboardPsoDesc = CreateDefaultPipelineState(inputElemDescBillboard, 2);
+
+	ComPtr<ID3DBlob> cpGS;
+
+	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSBillboard", "vs_5_0");
+	if (FAILED(hr)) return hr;
+	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "GSBillboard", "gs_5_0");
+	if (FAILED(hr)) return hr;
+	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSBillboard", "ps_5_0");
+	if (FAILED(hr)) return hr;
+
+	billboardPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
+	billboardPsoDesc.VS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardPsoDesc.GS.BytecodeLength = cpVS->GetBufferSize();
+	billboardPsoDesc.GS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardPsoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
+	billboardPsoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
+	hr = cpDevice->CreateGraphicsPipelineState(&billboardPsoDesc,
+		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Billboard].ReleaseAndGetAddressOf()));
 	if (FAILED(hr)) return hr;
 
 	return S_OK;

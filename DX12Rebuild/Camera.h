@@ -11,8 +11,9 @@ public:
 	void SetPerspective(float fovAngle, float aspect, float Near, float Far);
 	void SetAspectRatio(float aspect);
 
-	XMFLOAT4X4 GetView() const { return m_xmf4x4View; };
-	XMFLOAT4X4 GetProj() const { return m_xmf4x4Proj; };
+	XMFLOAT3 GetPosition() const { return m_xmf3Pos; }
+	XMFLOAT4X4 GetView() const { return m_xmf4x4View; }
+	XMFLOAT4X4 GetProj() const { return m_xmf4x4Proj; }
 
 private:
 	//View

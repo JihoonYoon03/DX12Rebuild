@@ -6,6 +6,7 @@
 #include "Material.h"
 
 using namespace config::stage;
+extern std::mt19937 dre;
 
 // -------------------------------------------
 //
@@ -136,6 +137,52 @@ void CTerrainObject::SetHeightMap(std::shared_ptr<CHeightMapImage>& pHeightMapIm
 	m_fTiling = m_nColSlice / 10;
 }
 
+HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice, const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)
+{
+
+	HRESULT hr = CreateBufferResource(
+		cpDevice,
+		cpCommandList,
+		m_cpPlantsUploadBuffer,
+		nullptr,
+		config::stage::TerrainGrassInstanceMax,
+		D3D12_HEAP_TYPE_DEFAULT,
+		D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
+		&m_cpPlantsUploadBuffer
+	);
+	if (FAILED(hr)) return hr;
+
+	D3D12_RANGE readRange{ 0, 0 };
+	m_cpPlantsUploadBuffer->Map(0, &readRange, (void**)&m_pMappedPlantsUploadBuffer);
+
+	std::uniform_real_distribution urd{ -1.0f, 1.0f };
+	std::uniform_real_distribution urdSize{ config::stage::TerrainGrassRandomMin, config::stage::TerrainGrassRandomMax };
+	float scaleX = m_Transform.scale.x;
+	float scaleY = m_Transform.scale.y;
+	float scaleZ = m_Transform.scale.z;
+
+	for (int i = 0; i < config::stage::TerrainGrassInstanceMax; ++i)
+	{
+		BillboardInput data;
+		auto& pos = data.pos;
+		pos = { urd(dre), 0.0f, urd(dre) };
+		pos.x *= scaleX * m_nColSlice;
+		pos.z *= scaleZ * m_nColSlice;
+		pos.y = GetHeightAt(pos.x, pos.z);
+		//높은 곳에는 식물 생성 X
+		if (m_maxHeight / (pos.y / scaleY) > 0.8f) continue;
+		data.size = { urdSize(dre), urdSize(dre) };
+		::memcpy(&m_pMappedPlantsUploadBuffer + i * sizeof(BillboardInput), &data, sizeof(BillboardInput));
+		m_nPlantsCreated++;
+	}
+
+	m_PlantsBufferView.BufferLocation = m_cpPlantsUploadBuffer->GetGPUVirtualAddress();
+	m_PlantsBufferView.SizeInBytes = sizeof(BillboardInput) * config::stage::TerrainGrassInstanceMax;
+	m_PlantsBufferView.StrideInBytes = sizeof(BillboardInput);
+
+	return S_OK;
+}
+
 HRESULT CTerrainObject::GenerateTerrain(const GraphicsResources& graphics, bool normalMapping)
 {
 	if (m_spHeightMapImage->GetHeightMapPixels().empty()) return E_FAIL;
@@ -173,7 +220,11 @@ HRESULT CTerrainObject::GenerateTerrain(const GraphicsResources& graphics, bool 
 			float y = 0.0f;
 
 			if (m_spHeightMapImage)
+			{
 				y = m_spHeightMapImage->GetHeight(x, z);
+				if (y > m_maxHeight) m_maxHeight = y;
+				else if (y < m_minHeight) m_minHeight = y;
+			}
 
 			terrain.vertices.push_back(
 				{
@@ -250,6 +301,7 @@ void CTerrainObject::ReleaseUploadBuffer()
 	//[아래 코드는 AI로 구현됨]
 	if (m_upNormalMap) m_upNormalMap->ReleaseUploadBuffer();
 	//-----------------------------------
+	m_cpPlantsUploadBuffer.Reset();
 }
 
 float CTerrainObject::GetHeightAt(float x, float z) const
@@ -287,6 +339,10 @@ void CTerrainObject::DrawObject(CFrameConstants& constants)
 		cpCommandList->SetGraphicsRootDescriptorTable(4, m_upNormalMap->getGPUDescHandle());
 
 	m_upTerrain->DrawMesh(cpCommandList);
+
+	cpCommandList->IASetVertexBuffers(0, 1, &m_PlantsBufferView);
+	cpCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
+	cpCommandList->DrawInstanced(1, m_nPlantsCreated, 0, 0);
 }
 
 //-----------------------------------

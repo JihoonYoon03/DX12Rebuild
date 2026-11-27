@@ -26,13 +26,19 @@ cbuffer cbSceneInfo : register(b2)
     matrix gmtxView;
     matrix gmtxProjection;
     matrix gmtxViewSky;
+    float3 gf3CameraPos;
     float  fTime;
 }
 
 Texture2D baseTex : register(t0);
 Texture2D normalMap : register(t1);
 Texture2D maskTex : register(t2);
+Texture2DArray bushTexArray : register(t3);
+
 SamplerState sample : register(s0);
+
+
+////////////////////////////////////////////////////////////////////////////////////
 
 struct VS_INPUT
 {
@@ -75,35 +81,133 @@ VS_OUTPUT VSSky(VS_INPUT input)
     return output;
 }
 
+struct VS_INPUT_BILLBOARD
+{
+    float3 pos : POSITION;
+    float2 size : SIZE;
+};
+
+struct VS_OUTPUT_BILLBOARD
+{
+    float3 pos : POSITION;
+    float2 size : SIZE;
+    uint   index : PRIMITIVEID;
+};
+
+VS_OUTPUT_BILLBOARD VSBillboard(VS_INPUT_BILLBOARD input, uint instanceID : SV_InstanceID)
+{
+    VS_OUTPUT_BILLBOARD output;
+    output.pos = mul(float4(input.pos, 1), gmtxWorld).xyz;
+    output.size = input.size;
+    output.index = instanceID % 4;
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////
+
+struct GS_OUTPUT_BILLBOARD
+{
+    float4 pos : SV_Position;
+    float3 wpos : POSITION;
+    float3 normal : NORMAL;
+    float2 uv : TEXCOORD;
+    uint index : PRIMITIVEID;
+};
+
+[maxvertexcount(4)]
+void GSBillboard(point VS_OUTPUT_BILLBOARD input[1],
+                 inout TriangleStream<GS_OUTPUT_BILLBOARD> outStream)
+{
+    float3 up = float3(0.0f, 1.0f, 0.0f);
+    float3 look = gf3CameraPos - input[0].pos;
+    look.y = 0.0f;
+    look = length(look) > 0.0001f ? normalize(look) : float3(0.0f, 0.0f, -1.0f);
+    float3 right = normalize(cross(look, up));
+    
+    float halfW = input[0].size.x * 0.5f;
+    float H = input[0].size.y;
+        
+    float4 positions[4] =
+    {
+        //좌하단
+        float4(input[0].pos - (right * halfW),            1.0f),
+        //좌상단
+        float4(input[0].pos - (right * halfW) + (up * H), 1.0f),
+        //우하단
+        float4(input[0].pos + (right * halfW),            1.0f),
+        //우상단
+        float4(input[0].pos + (right * halfW) + (up * H), 1.0f)
+    };
+    
+    float2 UVs[4] =
+    {
+        float2(0.0f, 1.0f),  
+        float2(0.0f, 0.0f),  
+        float2(1.0f, 1.0f),  
+        float2(1.0f, 0.0f)
+    };
+    
+    matrix mtxViewProj = mul(gmtxView, gmtxProjection);
+    
+    GS_OUTPUT_BILLBOARD output;
+    for (int i = 0; i < 4; ++i)
+    {
+        output.pos = mul(positions[i], mtxViewProj);
+        output.wpos = positions[i].xyz;
+        output.normal = look;
+        output.uv = UVs[i];
+        output.index = input[0].index;
+        outStream.Append(output);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////
+
+//텍스쳐 사용 시 albedoColor는 텍스쳐 색상 사용
+float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
+{
+    float3 lightColor = float3(1.0f, 1.0f, 1.0f);
+    
+    //Ambient
+    float3 ambient = 0.2f * lightColor;
+    
+    //Diffuse
+    //임시 방향광
+    float3 lightNormal;
+    lightNormal.x = -600.0f;
+    lightNormal.y = 100.0f;
+    lightNormal.z = -1000.0f;
+    lightNormal = normalize(lightNormal - worldPos);
+    
+    float3 diffuse = saturate(dot(normalize(normal), lightNormal)) * lightColor
+                        * albedoColor.rgb;
+        
+    //Specular
+    float3 refNormal = reflect(-lightNormal, normal);
+    
+    float3 specular = float3(0.0f, 0.0f, 0.0f);
+    if (fSpecularHighlight > 0.0f)
+    {
+        specular = pow(max(dot(refNormal, normalize(gf3CameraPos - worldPos)), 0),
+                        fSpecularHighlight) * lightColor;
+    }
+
+    return float4(ambient + diffuse + specular + f4EmissiveColor.rgb, albedoColor.a);
+}
+
 float4 PSMain(VS_OUTPUT input) : SV_Target
 {
-    //임시 방향광
-    float3 light;
-    light.x = -600.0f;
-    light.y = 100.0f;
-    light.z = -1000.0f;
-    light = normalize(light - input.wpos.xyz);
-    
-    //----------------------------
-    //[아래 코드는 AI가 작성]
-    //인접 픽셀 사이의 값의 변화량을 벡터로서 사용해 외적하여 면의 법선벡터를 구함
-    //성능 부하가 있어보임
-    float3 planeNormal = normalize(cross(ddx(input.wpos), ddy(input.wpos)));
-    //----------------------------
-    
-    return (input.color * f4AlbedoColor) * (0.2f + 0.8f * saturate(dot(normalize(input.normal), light)));
+    return Lighting(input.wpos, input.normal, input.color);
 }
 
 float4 PSTex(VS_OUTPUT input) : SV_Target
 {
-    //임시 방향광
-    float3 light;
-    light.x = -600.0f;
-    light.y = 100.0f;
-    light.z = -1000.0f;
-    light = normalize(light - input.wpos.xyz);
-    return baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor
-    * (0.2f + 0.8 * saturate(dot(normalize(input.normal), light)));
+    return Lighting(
+            input.wpos,
+            input.normal,
+            baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor);
 }
 
 //Unlit
@@ -120,12 +224,6 @@ float4 PSUnlit(VS_OUTPUT input) : SV_Target
 //머터리얼이 텍스쳐 관리하도록 해서 수정 필요
 float4 PSNormalMap(VS_OUTPUT input) : SV_Target
 {
-    //임시 방향광
-    float3 light;
-    light.x = -600.0f;
-    light.y = 100.0f;
-    light.z = -1000.0f;
-    light = normalize(light - input.wpos.xyz);
     
     float2 normalUV;
     normalUV.x = input.uv.x;
@@ -139,8 +237,11 @@ float4 PSNormalMap(VS_OUTPUT input) : SV_Target
     
     //노멀맵은 일단 타일링 끄기 << 현재 지형 전체 형상을 노멀맵으로 딴 상태
     //기본 텍스쳐 색상 * 머터리얼 베이스 색상 * 노멀에 따른 빛 받는 양
-    return baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor
-        * (0.2f + 0.8f * saturate(dot(light, normalize(normal))));
+    return Lighting(
+                   input.wpos,
+                   normal,
+                   baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor);
+
 }
 
 float4 PSUI(VS_OUTPUT input) : SV_Target
@@ -153,4 +254,13 @@ float4 PSMaskedUI(VS_OUTPUT input) : SV_Target
     float Speed = 0.8f;
     float dTime = frac(fTime * Speed);
     return maskTex.Sample(sample, input.uv).r * (baseTex.Sample(sample, input.uv + dTime) + 0.1f);
+}
+
+float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
+{
+    float3 uvw = float3(input.uv, input.index);
+    float4 tex = bushTexArray.Sample(sample, uvw);
+    clip(tex.a - 0.1f);
+    
+    return Lighting(input.wpos, input.normal, tex);
 }

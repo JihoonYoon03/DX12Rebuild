@@ -183,6 +183,7 @@ void CScene::DrawScene(CFrameConstants& constants)
 	sceneInfo.viewSky = m_spCamera->GetView();
 	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
 	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
+	sceneInfo.cameraPos = m_spCamera->GetPosition();
 
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, false);

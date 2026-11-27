@@ -28,6 +28,10 @@ namespace config::stage
 	//-----------------------------------
 	//[流立 累己茄 内靛]
 	constexpr int TerrainSamples = 505;
+	constexpr int TerrainGrassInstanceMax = 2000;
+	constexpr int TerrainGrassSizeMax = 0.3f;	//30cm
+	constexpr int TerrainGrassRandomMin = 0.7f;
+	constexpr int TerrainGrassRandomMax = 1.3f;
 	constexpr float TerrainHorizontalScale = 1.57837f;
 	constexpr float TerrainVerticalScale = 0.07539f;
 	//-----------------------------------
