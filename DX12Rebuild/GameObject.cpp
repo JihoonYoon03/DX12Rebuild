@@ -145,8 +145,8 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice,
 		cpCommandList,
 		m_cpPlantsUploadBuffer,
 		nullptr,
-		config::stage::TerrainGrassInstanceMax,
-		D3D12_HEAP_TYPE_DEFAULT,
+		sizeof(BillboardInput) * config::stage::TerrainGrassInstanceMax,
+		D3D12_HEAP_TYPE_UPLOAD,
 		D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
 		&m_cpPlantsUploadBuffer
 	);
@@ -166,13 +166,13 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice,
 		BillboardInput data;
 		auto& pos = data.pos;
 		pos = { urd(dre), 0.0f, urd(dre) };
-		pos.x *= scaleX * m_nColSlice;
-		pos.z *= scaleZ * m_nColSlice;
+		pos.x *= scaleX * m_nColSlice * 0.5f;
+		pos.z *= scaleZ * m_nColSlice * 0.5f;
 		pos.y = GetHeightAt(pos.x, pos.z);
 		//높은 곳에는 식물 생성 X
-		if (m_maxHeight / (pos.y / scaleY) > 0.8f) continue;
+		if (pos.y / scaleY > m_maxHeight * 0.6f) continue;
 		data.size = { urdSize(dre), urdSize(dre) };
-		::memcpy(&m_pMappedPlantsUploadBuffer + i * sizeof(BillboardInput), &data, sizeof(BillboardInput));
+		::memcpy(m_pMappedPlantsUploadBuffer + i * sizeof(BillboardInput), &data, sizeof(BillboardInput));
 		m_nPlantsCreated++;
 	}
 

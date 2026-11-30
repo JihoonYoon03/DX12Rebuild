@@ -125,7 +125,7 @@ private:
 	std::unique_ptr<CTexture>			m_upTerrainTex;
 	std::unique_ptr<CTexture>			m_upNormalMap;
 
-	UINT								m_nPlantsCreated;
+	UINT								m_nPlantsCreated = 0;
 	ComPtr<ID3D12Resource>				m_cpPlantsUploadBuffer;
 	UINT8*								m_pMappedPlantsUploadBuffer;
 	D3D12_VERTEX_BUFFER_VIEW			m_PlantsBufferView;

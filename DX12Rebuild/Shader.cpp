@@ -389,8 +389,8 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//Billboard PSO
 	D3D12_INPUT_ELEMENT_DESC inputElemDescBillboard[2];
-	inputElemDescBillboard[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 0 };
-	inputElemDescBillboard[1] = { "SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 0 };
+	inputElemDescBillboard[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 };
+	inputElemDescBillboard[1] = { "SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 };
 
 	auto billboardPsoDesc = CreateDefaultPipelineState(inputElemDescBillboard, 2);
 
@@ -398,17 +398,19 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSBillboard", "vs_5_0");
 	if (FAILED(hr)) return hr;
-	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "GSBillboard", "gs_5_0");
+	hr = CompileShaderFromFile(cpGS, L"Shaders.hlsl", "GSBillboard", "gs_5_0");
 	if (FAILED(hr)) return hr;
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSBillboard", "ps_5_0");
 	if (FAILED(hr)) return hr;
 
 	billboardPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
 	billboardPsoDesc.VS.pShaderBytecode = cpPS->GetBufferPointer();
-	billboardPsoDesc.GS.BytecodeLength = cpVS->GetBufferSize();
-	billboardPsoDesc.GS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardPsoDesc.GS.BytecodeLength = cpGS->GetBufferSize();
+	billboardPsoDesc.GS.pShaderBytecode = cpGS->GetBufferPointer();
 	billboardPsoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	billboardPsoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardPsoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT;
+	billboardPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 	hr = cpDevice->CreateGraphicsPipelineState(&billboardPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Billboard].ReleaseAndGetAddressOf()));
 	if (FAILED(hr)) return hr;
