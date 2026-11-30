@@ -126,7 +126,8 @@ CTerrainObject::CTerrainObject()
 }
 
 CTerrainObject::~CTerrainObject()
-{}
+{
+}
 
 void CTerrainObject::SetHeightMap(std::shared_ptr<CHeightMapImage>& pHeightMapImage)
 {
@@ -137,10 +138,18 @@ void CTerrainObject::SetHeightMap(std::shared_ptr<CHeightMapImage>& pHeightMapIm
 	m_fTiling = m_nColSlice / 10;
 }
 
-HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice, const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)
+HRESULT CTerrainObject::CreatePlantsBuffer(const GraphicsResources& graphics)
 {
+	auto& cpDevice = graphics.device;
+	auto& cpCommandList = graphics.commandList;
 
-	HRESULT hr = CreateBufferResource(
+	std::vector<std::wstring> filenames{ L"../Resources/Flower01.dds", L"../Resources/Flower02.dds", L"../Resources/Grass01.dds" };
+	m_upGrassTexArray = std::make_unique<CTexture>();
+	HRESULT hr = m_upGrassTexArray->CreateTextureArray(
+		graphics, filenames.size(), filenames);
+	if (FAILED(hr)) return hr;
+
+	hr = CreateBufferResource(
 		cpDevice,
 		cpCommandList,
 		m_cpPlantsUploadBuffer,
@@ -148,7 +157,7 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice,
 		sizeof(BillboardInput) * config::stage::TerrainGrassInstanceMax,
 		D3D12_HEAP_TYPE_UPLOAD,
 		D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
-		&m_cpPlantsUploadBuffer
+		nullptr
 	);
 	if (FAILED(hr)) return hr;
 
@@ -166,13 +175,17 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice,
 		BillboardInput data;
 		auto& pos = data.pos;
 		pos = { urd(dre), 0.0f, urd(dre) };
-		pos.x *= scaleX * m_nColSlice * 0.5f;
-		pos.z *= scaleZ * m_nColSlice * 0.5f;
-		pos.y = GetHeightAt(pos.x, pos.z);
+		pos.x *=  m_nColSlice * 0.5f;
+		pos.z *=  m_nColSlice * 0.5f;
+		//pos.x/z는 스케일링 없는 로컬 좌표임. 해당 좌표를 인덱스화 해 넘기기
+		pos.y = m_spHeightMapImage->GetHeight(
+			pos.x + (m_nColSlice - 1) * 0.5f,
+			pos.z + (m_nRowSlice - 1) * 0.5f);
 		//높은 곳에는 식물 생성 X
-		if (pos.y / scaleY > m_maxHeight * 0.6f) continue;
+		if (pos.y > m_maxHeight * 0.6f) continue;
 		data.size = { urdSize(dre), urdSize(dre) };
-		::memcpy(m_pMappedPlantsUploadBuffer + i * sizeof(BillboardInput), &data, sizeof(BillboardInput));
+		::memcpy(m_pMappedPlantsUploadBuffer + m_nPlantsCreated * sizeof(BillboardInput),
+			&data, sizeof(BillboardInput));
 		m_nPlantsCreated++;
 	}
 
@@ -188,8 +201,7 @@ HRESULT CTerrainObject::GenerateTerrain(const GraphicsResources& graphics, bool 
 	if (m_spHeightMapImage->GetHeightMapPixels().empty()) return E_FAIL;
 
 	m_upTerrainTex = std::make_unique<CTexture>();
-	HRESULT hr = m_upTerrainTex->CreateTexture(
-		graphics.descriptors, graphics.device, graphics.commandList, L"../Resources/grass.dds");
+	HRESULT hr = m_upTerrainTex->CreateTexture(graphics, L"../Resources/grass.dds");
 	if (FAILED(hr))
 	{
 		m_upTerrainTex.reset();
@@ -199,8 +211,7 @@ HRESULT CTerrainObject::GenerateTerrain(const GraphicsResources& graphics, bool 
 	if (normalMapping)
 	{
 		m_upNormalMap = std::make_unique<CTexture>();
-		hr = m_upNormalMap->CreateTexture(
-			graphics.descriptors, graphics.device, graphics.commandList, L"../Resources/TerrainNormal.dds");
+		hr = m_upNormalMap->CreateTexture(graphics, L"../Resources/TerrainNormal.dds");
 		if (FAILED(hr))
 		{
 			m_upNormalMap.reset();
@@ -301,10 +312,9 @@ void CTerrainObject::ReleaseUploadBuffer()
 	//[아래 코드는 AI로 구현됨]
 	if (m_upNormalMap) m_upNormalMap->ReleaseUploadBuffer();
 	//-----------------------------------
-	m_cpPlantsUploadBuffer.Reset();
 }
 
-float CTerrainObject::GetHeightAt(float x, float z) const
+float CTerrainObject::GetHeightAt(float x, float z, bool scaled) const
 {
 	//지형 좌표계로 변환
 	XMFLOAT3 local(x, 0.0f, z);
@@ -314,8 +324,15 @@ float CTerrainObject::GetHeightAt(float x, float z) const
 	float pixelX = local.x + (m_nColSlice - 1) * 0.5f;
 	float pixelZ = local.z + (m_nRowSlice - 1) * 0.5f;
 
-	return m_spHeightMapImage->GetHeight(pixelX, pixelZ)
-		* m_Transform.scale.y + m_Transform.position.y;
+	if (scaled)
+	{
+		return m_spHeightMapImage->GetHeight(pixelX, pixelZ)
+			* m_Transform.scale.y + m_Transform.position.y;
+	}
+	else
+	{
+		return m_spHeightMapImage->GetHeight(pixelX, pixelZ);
+	}
 }
 
 float CTerrainObject::GetHeightAt(const XMFLOAT3& pos) const
@@ -339,11 +356,30 @@ void CTerrainObject::DrawObject(CFrameConstants& constants)
 		cpCommandList->SetGraphicsRootDescriptorTable(4, m_upNormalMap->getGPUDescHandle());
 
 	m_upTerrain->DrawMesh(cpCommandList);
-
-	cpCommandList->IASetVertexBuffers(0, 1, &m_PlantsBufferView);
-	cpCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
-	cpCommandList->DrawInstanced(1, m_nPlantsCreated, 0, 0);
 }
+
+void CTerrainObject::DrawGrasses(CFrameConstants& constants)
+{
+	if (m_pMappedPlantsUploadBuffer)
+	{
+		if (!BindWorld(constants)) return;
+		if (!CMaterial().BindMaterialData(constants)) return;
+
+		auto& cpCommandList = constants.GetCommandList();
+
+		if (m_upGrassTexArray)
+			cpCommandList->SetGraphicsRootDescriptorTable(6, m_upGrassTexArray->getGPUDescHandle());
+		cpCommandList->IASetVertexBuffers(0, 1, &m_PlantsBufferView);
+		cpCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
+		cpCommandList->DrawInstanced(1, m_nPlantsCreated, 0, 0);
+	}
+	else
+	{
+		OutputDebugString(L"CTerrainObject::DrawGrasses() no plants buffer\n");
+	}
+}
+
+
 
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
@@ -400,7 +436,7 @@ HRESULT CSkyboxObject::GenerateSkyBox(const GraphicsResources& graphics)
 	for (size_t i = 0; i < std::size(filenames); ++i)
 	{
 		m_vSkyTextures[i] = std::make_unique<CTexture>();
-		HRESULT hr = m_vSkyTextures[i]->CreateTexture(graphics.descriptors, graphics.device, graphics.commandList, filenames[i]);
+		HRESULT hr = m_vSkyTextures[i]->CreateTexture(graphics, filenames[i]);
 		if (FAILED(hr))
 		{
 			OutputDebugStringW(L"Skybox texture load failed: ");
@@ -1080,7 +1116,7 @@ HRESULT CUI::BuildMesh(const GraphicsResources& graphics)
 	if (m_textureFile.empty()) return S_OK;
 
 	std::shared_ptr<CTexture> texture = std::make_shared<CTexture>();
-	hr = texture->CreateTexture(graphics.descriptors, graphics.device, graphics.commandList, m_textureFile.c_str(), true);
+	hr = texture->CreateTexture(graphics, m_textureFile.c_str(), true);
 	if (FAILED(hr))
 	{
 		OutputDebugStringW(m_textureFile.c_str());
@@ -1169,7 +1205,7 @@ HRESULT CMaskedUI::BuildMesh(const GraphicsResources& graphics)
 	if (m_maskTextureFile.empty()) return E_INVALIDARG;
 
 	std::shared_ptr<CTexture> mask = std::make_shared<CTexture>();
-	hr = mask->CreateTexture(graphics.descriptors, graphics.device, graphics.commandList, m_maskTextureFile.c_str(), true);
+	hr = mask->CreateTexture(graphics, m_maskTextureFile.c_str(), true);
 	if (FAILED(hr))
 	{
 		OutputDebugStringW(m_maskTextureFile.c_str());

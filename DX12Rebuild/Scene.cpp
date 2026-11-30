@@ -188,7 +188,6 @@ void CScene::DrawScene(CFrameConstants& constants)
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, false);
 
-
 	// 플레이어 HUD 생성
 	const XMFLOAT4X4 identity = Matrix4x4::Identity();
 	const CB_SceneInfo hudInfo{ identity, identity, identity };
@@ -243,6 +242,7 @@ HRESULT CGameScene::BuildObjects(const GraphicsResources& graphics)
 	hr = terrain->GenerateTerrain(graphics, true);
 	if (FAILED(hr)) return hr;
 	terrain->SetScale(TerrainHorizontalScale, TerrainVerticalScale, TerrainHorizontalScale);
+	terrain->CreatePlantsBuffer(graphics);
 	m_pTerrain = terrain.get();
 	AddObject(std::move(terrain));
 	//-----------------------------------
@@ -374,6 +374,20 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 			projection._11 / projection._22);
 	}
 	CScene::DrawScene(constants);
+
+	//빌보드
+	CB_SceneInfo sceneInfo;
+	sceneInfo.view = Matrix4x4::Transpose(m_spCamera->GetView());
+	sceneInfo.proj = Matrix4x4::Transpose(m_spCamera->GetProj());
+
+	sceneInfo.viewSky = m_spCamera->GetView();
+	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
+	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
+	sceneInfo.cameraPos = m_spCamera->GetPosition();
+	
+	constants.Bind(2, sceneInfo);
+	m_spShader->SetPipelineState(constants.GetCommandList(), ERenderState::Billboard);
+	m_pTerrain->DrawGrasses(constants);
 }
 //-----------------------------------
 
@@ -957,7 +971,9 @@ void CUiScene::DrawScene(CFrameConstants& constants)
 	m_fTime += 0.001f;
 	//-----------------------------------
 
-	const CB_SceneInfo sceneInfo{ view, projection, view, m_fTime };
+	const CB_SceneInfo sceneInfo
+	{ view, projection, view, m_spCamera->GetPosition(), m_fTime };
+
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, true);
 }

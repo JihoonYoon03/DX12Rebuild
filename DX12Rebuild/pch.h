@@ -85,7 +85,8 @@ HRESULT CreateBufferResource(
 	size_t dataSize,
 	D3D12_HEAP_TYPE heapType = D3D12_HEAP_TYPE_UPLOAD,
 	D3D12_RESOURCE_STATES d3dResourceStates = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER,
-	ComPtr<ID3D12Resource>* pUploadBuffer = nullptr
+	ComPtr<ID3D12Resource>* pUploadBuffer = nullptr,
+	D3D12_RESOURCE_DESC* resourceDesc = nullptr
 );
 
 

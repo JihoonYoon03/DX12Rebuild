@@ -94,13 +94,14 @@ public:
 
 	void SetHeightMap(std::shared_ptr<CHeightMapImage>& pHeightMapImage);
 
-	HRESULT CreatePlantsBuffer(const ComPtr<ID3D12Device>& cpDevice, const ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
+	HRESULT CreatePlantsBuffer(const GraphicsResources& graphics);
 	HRESULT GenerateTerrain(const GraphicsResources& graphics, bool normalMapping = false);
 
-	float GetHeightAt(float x, float z) const;
+	float GetHeightAt(float x, float z, bool scaled = true) const;
 	float GetHeightAt(const XMFLOAT3& pos) const;
 
 	void DrawObject(CFrameConstants& constants) override;
+	void DrawGrasses(CFrameConstants& constants);
 
 	void ReleaseUploadBuffer() override;
 
@@ -125,9 +126,11 @@ private:
 	std::unique_ptr<CTexture>			m_upTerrainTex;
 	std::unique_ptr<CTexture>			m_upNormalMap;
 
+	std::unique_ptr<CTexture>			m_upGrassTexArray;
+
 	UINT								m_nPlantsCreated = 0;
 	ComPtr<ID3D12Resource>				m_cpPlantsUploadBuffer;
-	UINT8*								m_pMappedPlantsUploadBuffer;
+	UINT8*								m_pMappedPlantsUploadBuffer = nullptr;
 	D3D12_VERTEX_BUFFER_VIEW			m_PlantsBufferView;
 };
 

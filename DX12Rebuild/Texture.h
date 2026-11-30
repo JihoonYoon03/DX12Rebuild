@@ -6,10 +6,14 @@ public:
 	CTexture();
 
 	HRESULT CreateTexture(
-		CDescHeapAllocator& allocator,
-		const ComPtr<ID3D12Device>& cpDevice,
-		const ComPtr<ID3D12GraphicsCommandList>& cpCommandList,
+		const GraphicsResources& graphics,
 		const wchar_t* fileName,
+		bool isWIC = false);
+
+	HRESULT CreateTextureArray(
+		const GraphicsResources& graphics,
+		const int size,
+		const std::vector<std::wstring>& fileNames,
 		bool isWIC = false);
 
 	const DescHeapInfo getDescHeapInfo() { return m_SRVDescHeapInfo; }

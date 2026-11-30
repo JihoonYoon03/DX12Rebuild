@@ -392,7 +392,6 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	inputElemDescBillboard[0] = { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 };
 	inputElemDescBillboard[1] = { "SIZE", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1 };
 
-	auto billboardPsoDesc = CreateDefaultPipelineState(inputElemDescBillboard, 2);
 
 	ComPtr<ID3DBlob> cpGS;
 
@@ -403,8 +402,10 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSBillboard", "ps_5_0");
 	if (FAILED(hr)) return hr;
 
+	auto billboardPsoDesc = CreateDefaultPipelineState(inputElemDescBillboard, 2);
+	billboardPsoDesc.pRootSignature = m_cpRootSignature.Get();
 	billboardPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
-	billboardPsoDesc.VS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
 	billboardPsoDesc.GS.BytecodeLength = cpGS->GetBufferSize();
 	billboardPsoDesc.GS.pShaderBytecode = cpGS->GetBufferPointer();
 	billboardPsoDesc.PS.BytecodeLength = cpPS->GetBufferSize();

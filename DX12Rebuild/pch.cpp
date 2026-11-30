@@ -8,7 +8,8 @@ HRESULT CreateBufferResource(
 	size_t dataSize,
     D3D12_HEAP_TYPE heapType,
 	D3D12_RESOURCE_STATES resourceStates,
-    ComPtr<ID3D12Resource>* pUploadBuffer
+    ComPtr<ID3D12Resource>* pUploadBuffer,
+    D3D12_RESOURCE_DESC* resourceDesc
 	)
 {
     D3D12_HEAP_PROPERTIES heapProperties;
@@ -20,17 +21,24 @@ HRESULT CreateBufferResource(
     heapProperties.VisibleNodeMask = 1;
 
     D3D12_RESOURCE_DESC resDesc;
-    resDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    resDesc.Alignment = 0;
-    resDesc.Width = dataSize;
-    resDesc.Height = 1;
-    resDesc.DepthOrArraySize = 1;
-    resDesc.MipLevels = 1;
-    resDesc.Format = DXGI_FORMAT_UNKNOWN;
-    resDesc.SampleDesc.Count = 1;
-    resDesc.SampleDesc.Quality = 0;
-    resDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    resDesc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    if (resourceDesc)
+    {
+        resDesc = *resourceDesc;
+    }
+    else
+    {
+        resDesc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        resDesc.Alignment = 0;
+        resDesc.Width = dataSize;
+        resDesc.Height = 1;
+        resDesc.DepthOrArraySize = 1;
+        resDesc.MipLevels = 1;
+        resDesc.Format = DXGI_FORMAT_UNKNOWN;
+        resDesc.SampleDesc.Count = 1;
+        resDesc.SampleDesc.Quality = 0;
+        resDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        resDesc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    }
 
     //리소스 초기 상태 설정
     //디폴트: 생성될 버퍼가 COPY_DEST임

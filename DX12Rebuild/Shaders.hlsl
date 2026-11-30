@@ -33,7 +33,7 @@ cbuffer cbSceneInfo : register(b2)
 Texture2D baseTex : register(t0);
 Texture2D normalMap : register(t1);
 Texture2D maskTex : register(t2);
-Texture2DArray bushTexArray : register(t3);
+Texture2DArray grassTexArray : register(t3);
 
 SamplerState sample : register(s0);
 
@@ -99,7 +99,7 @@ VS_OUTPUT_BILLBOARD VSBillboard(VS_INPUT_BILLBOARD input, uint instanceID : SV_I
     VS_OUTPUT_BILLBOARD output;
     output.pos = mul(float4(input.pos, 1), gmtxWorld).xyz;
     output.size = input.size;
-    output.index = instanceID % 4;
+    output.index = instanceID % 3;
     return output;
 }
 
@@ -171,7 +171,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     float3 lightColor = float3(1.0f, 1.0f, 1.0f);
     
     //Ambient
-    float3 ambient = 0.2f * lightColor;
+    float3 ambient = 0.2f * lightColor * albedoColor.rgb;
     
     //Diffuse
     //¿”Ω√ πÊ«‚±§
@@ -199,7 +199,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
 
 float4 PSMain(VS_OUTPUT input) : SV_Target
 {
-    return Lighting(input.wpos, input.normal, input.color);
+    return Lighting(input.wpos, input.normal, input.color * f4AlbedoColor);
 }
 
 float4 PSTex(VS_OUTPUT input) : SV_Target
@@ -259,7 +259,7 @@ float4 PSMaskedUI(VS_OUTPUT input) : SV_Target
 float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
 {
     float3 uvw = float3(input.uv, input.index);
-    float4 tex = bushTexArray.Sample(sample, uvw);
+    float4 tex = grassTexArray.Sample(sample, uvw);
     clip(tex.a - 0.1f);
     
     return Lighting(input.wpos, input.normal, tex);
