@@ -182,8 +182,11 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const GraphicsResources& graphics)
 			pos.x + (m_nColSlice - 1) * 0.5f,
 			pos.z + (m_nRowSlice - 1) * 0.5f);
 		//높은 곳에는 식물 생성 X
-		if (pos.y > m_maxHeight * 0.6f) continue;
-		data.size = { urdSize(dre), urdSize(dre) };
+		float randomHeightCap = config::stage::TerrainGrassRandomHeightCap * urd(dre);
+		if (pos.y > m_maxHeight * (0.6f + randomHeightCap)) continue;
+		data.size = {	config::stage::TerrainGrassSizeMax * urdSize(dre), 
+						config::stage::TerrainGrassSizeMax * urdSize(dre) };
+
 		::memcpy(m_pMappedPlantsUploadBuffer + m_nPlantsCreated * sizeof(BillboardInput),
 			&data, sizeof(BillboardInput));
 		m_nPlantsCreated++;

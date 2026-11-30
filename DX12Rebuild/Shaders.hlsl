@@ -35,7 +35,8 @@ Texture2D normalMap : register(t1);
 Texture2D maskTex : register(t2);
 Texture2DArray grassTexArray : register(t3);
 
-SamplerState sample : register(s0);
+SamplerState sampleWrap : register(s0);
+SamplerState sampleClamp : register(s1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -168,7 +169,7 @@ void GSBillboard(point VS_OUTPUT_BILLBOARD input[1],
 //텍스쳐 사용 시 albedoColor는 텍스쳐 색상 사용
 float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
 {
-    float3 lightColor = float3(1.0f, 1.0f, 1.0f);
+    float3 lightColor = float3(0.96f, 0.9f, 0.85f);
     
     //Ambient
     float3 ambient = 0.2f * lightColor * albedoColor.rgb;
@@ -191,7 +192,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     if (fSpecularHighlight > 0.0f)
     {
         specular = pow(max(dot(refNormal, normalize(gf3CameraPos - worldPos)), 0),
-                        fSpecularHighlight) * lightColor;
+                        fSpecularHighlight) * lightColor * albedoColor.rgb;
     }
 
     return float4(ambient + diffuse + specular + f4EmissiveColor.rgb, albedoColor.a);
@@ -207,13 +208,13 @@ float4 PSTex(VS_OUTPUT input) : SV_Target
     return Lighting(
             input.wpos,
             input.normal,
-            baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor);
+            baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
 }
 
 //Unlit
 float4 PSSky(VS_OUTPUT input) : SV_Target
 {
-    return baseTex.Sample(sample, input.uv * f2Tiling);
+    return baseTex.Sample(sampleWrap, input.uv * f2Tiling);
 }
 
 float4 PSUnlit(VS_OUTPUT input) : SV_Target
@@ -231,7 +232,7 @@ float4 PSNormalMap(VS_OUTPUT input) : SV_Target
     
     //노멀은 요소별로 -1~1, 노멀맵은 0~1사이 값을 가지므로, 노멀맵 색상 *2 - 1 해줘야함
     //추가로, 노멀맵은 z가 위쪽 방향임을 가정하므로, 스위즐링을 통해 z와 y를 바꿔줘야 함.
-    float3 normal = normalMap.Sample(sample, normalUV).xzy * 2 - 1;
+    float3 normal = normalMap.Sample(sampleWrap, normalUV).xzy * 2 - 1;
     //원본 노멀맵의 G가 역방향이어서, 값에 음수를 곱해줘야 함.
     normal.z = -normal.z;
     
@@ -240,27 +241,33 @@ float4 PSNormalMap(VS_OUTPUT input) : SV_Target
     return Lighting(
                    input.wpos,
                    normal,
-                   baseTex.Sample(sample, input.uv * f2Tiling) * f4AlbedoColor);
+                   baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
 
 }
 
 float4 PSUI(VS_OUTPUT input) : SV_Target
 {
-    return baseTex.Sample(sample, input.uv) * f4AlbedoColor;
+    return baseTex.Sample(sampleWrap, input.uv) * f4AlbedoColor;
 }
 
 float4 PSMaskedUI(VS_OUTPUT input) : SV_Target
 {
     float Speed = 0.8f;
     float dTime = frac(fTime * Speed);
-    return maskTex.Sample(sample, input.uv).r * (baseTex.Sample(sample, input.uv + dTime) + 0.1f);
+    return maskTex.Sample(sampleWrap, input.uv).r * (baseTex.Sample(sampleWrap, input.uv + dTime) + 0.1f);
 }
 
 float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
 {
     float3 uvw = float3(input.uv, input.index);
-    float4 tex = grassTexArray.Sample(sample, uvw);
+    //텍스쳐 경계 번짐을 막기 위해 Clamp모드 샘플러 사용
+    float4 tex = grassTexArray.Sample(sampleClamp, uvw);
     clip(tex.a - 0.1f);
     
-    return Lighting(input.wpos, input.normal, tex);
+    //휘도 공식
+    float BT601 = 0.299 * tex.r + 0.587 * tex.g + 0.114 * tex.b;
+    //채도 죽이기
+    float weight = 0.5f;
+    float4 colorModified = tex * (1 - weight) + BT601 * weight;
+    return Lighting(input.wpos, input.normal, colorModified);
 }
