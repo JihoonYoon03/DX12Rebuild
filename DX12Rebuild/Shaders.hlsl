@@ -23,11 +23,12 @@ cbuffer cbMaterial : register(b1)
 //드로우 콜 한 번동안은 유지되는 데이터
 cbuffer cbSceneInfo : register(b2)
 {
-    matrix gmtxView;
-    matrix gmtxProjection;
-    matrix gmtxViewSky;
-    float3 gf3CameraPos;
-    float  fTime;
+    matrix  gmtxView;
+    matrix  gmtxProjection;
+    matrix  gmtxViewSky;
+    float3  gf3CameraPos;
+    float   fTime;
+    float   fElapsedTime;
 }
 
 Texture2D baseTex : register(t0);
@@ -90,7 +91,7 @@ struct VS_INPUT_BILLBOARD
 
 struct VS_OUTPUT_BILLBOARD
 {
-    float3 pos : POSITION;
+    float4 pos : POSITION;
     float2 size : SIZE;
     uint   index : PRIMITIVEID;
 };
@@ -98,10 +99,25 @@ struct VS_OUTPUT_BILLBOARD
 VS_OUTPUT_BILLBOARD VSBillboard(VS_INPUT_BILLBOARD input, uint instanceID : SV_InstanceID)
 {
     VS_OUTPUT_BILLBOARD output;
-    output.pos = mul(float4(input.pos, 1), gmtxWorld).xyz;
+    output.pos = mul(float4(input.pos, 1), gmtxWorld);
     output.size = input.size;
     output.index = instanceID % 3;
     return output;
+}
+
+struct VS_PARTICLE
+{
+    float3  pos         : POSITION;
+    float3  vel         : VELOCITY;
+    float2  size        : SIZE;
+    float   age         : AGE;
+    float   lifeTime    : LIFETIME;
+    uint    isParticle  : ISPARTICLE;
+};
+
+VS_PARTICLE VSParticle(VS_PARTICLE input)
+{
+    return input;
 }
 
 
@@ -116,50 +132,174 @@ struct GS_OUTPUT_BILLBOARD
     uint index : PRIMITIVEID;
 };
 
-[maxvertexcount(4)]
-void GSBillboard(point VS_OUTPUT_BILLBOARD input[1],
-                 inout TriangleStream<GS_OUTPUT_BILLBOARD> outStream)
+struct BillboardPosOut
+{
+    float4 pos;
+    float3 wpos;
+    float3 normal;
+    float2 uv;
+};
+
+GS_OUTPUT_BILLBOARD BillboardPosYaw(
+    VS_OUTPUT_BILLBOARD input, int seq)
 {
     float3 up = float3(0.0f, 1.0f, 0.0f);
-    float3 look = gf3CameraPos - input[0].pos;
+    float3 look = gf3CameraPos - input.pos.xyz;
     look.y = 0.0f;
     look = length(look) > 0.0001f ? normalize(look) : float3(0.0f, 0.0f, -1.0f);
     float3 right = normalize(cross(look, up));
     
-    float halfW = input[0].size.x * 0.5f;
-    float H = input[0].size.y;
+    float halfW = input.size.x * 0.5f;
+    float H = input.size.y;
         
-    float4 positions[4] =
-    {
-        //좌하단
-        float4(input[0].pos - (right * halfW),            1.0f),
-        //좌상단
-        float4(input[0].pos - (right * halfW) + (up * H), 1.0f),
-        //우하단
-        float4(input[0].pos + (right * halfW),            1.0f),
-        //우상단
-        float4(input[0].pos + (right * halfW) + (up * H), 1.0f)
-    };
+    //input을 중앙 하단 점으로 생각하고 계산함
+    float4 position
+    = float4(input.pos.xyz  + ((right * halfW)  * (trunc(seq / 2) * 2 - 1))
+                            + ((up * H)         * (seq % 2))
+            , 1.0f);
     
-    float2 UVs[4] =
-    {
-        float2(0.0f, 1.0f),  
-        float2(0.0f, 0.0f),  
-        float2(1.0f, 1.0f),  
-        float2(1.0f, 0.0f)
-    };
+    //float4 positions[4] =
+    //{
+        //좌하단
+        //float4(wpos.xyz - (right * halfW), 1.0f),
+        //좌상단
+        //float4(wpos.xyz - (right * halfW) + (up * H), 1.0f),
+        //우하단
+        //float4(wpos.xyz + (right * halfW), 1.0f),
+        //우상단
+        //float4(wpos.xyz + (right * halfW) + (up * H), 1.0f)
+    //};
+    
+    float2 UV = float2(trunc(seq / 2), (seq + 1) % 2);
+    //float2 UVs[4] =
+    //{
+        //float2(0.0f, 1.0f),
+        //float2(0.0f, 0.0f),
+        //float2(1.0f, 1.0f),
+        //float2(1.0f, 0.0f)
+    //};
     
     matrix mtxViewProj = mul(gmtxView, gmtxProjection);
     
     GS_OUTPUT_BILLBOARD output;
+    output.pos = mul(position, mtxViewProj);
+    output.wpos = position.xyz;
+    output.normal = look;
+    output.uv = UV;
+    output.index = input.index;
+    
+    return output;
+}
+
+GS_OUTPUT_BILLBOARD BillboardPosYawPitch(
+    VS_OUTPUT_BILLBOARD input, int seq)
+{
+    float3 up = float3(0.0f, 1.0f, 0.0f);
+    float3 look = gf3CameraPos - input.pos.xyz;
+    look = length(look) > 0.0001f ? normalize(look) : float3(0.0f, 0.0f, -1.0f);
+    float3 right = normalize(cross(look, up));
+    up = normalize(cross(right, look));
+    
+    float halfW = input.size.x * 0.5f;
+    float halfH = input.size.y * 0.5f;
+        
+    //input을 중심점으로 생각하고 계산함
+    float4 position
+    = float4(input.pos.xyz  + ((right * halfW)  * (trunc(seq / 2) * 2 - 1))
+                            + ((up * halfH)     * ((seq % 2) * 2 - 1))
+            , 1.0f);
+    
+    float2 UV = float2(trunc(seq / 2), (seq + 1) % 2);
+    
+    matrix mtxViewProj = mul(gmtxView, gmtxProjection);
+    
+    GS_OUTPUT_BILLBOARD output;
+    output.pos = mul(position, mtxViewProj);
+    output.wpos = position.xyz;
+    output.normal = look;
+    output.uv = UV;
+    output.index = input.index;
+    
+    return output;
+}
+
+[maxvertexcount(4)]
+void GSBillboardYaw(
+    point VS_OUTPUT_BILLBOARD input[1],
+    inout TriangleStream<GS_OUTPUT_BILLBOARD> outStream)
+{
     for (int i = 0; i < 4; ++i)
     {
-        output.pos = mul(positions[i], mtxViewProj);
-        output.wpos = positions[i].xyz;
-        output.normal = look;
-        output.uv = UVs[i];
-        output.index = input[0].index;
+        outStream.Append(BillboardPosYaw(input[0], i));
+    }
+}
+
+[maxvertexcount(4)]
+void GSBillboardYawPitch(
+    point VS_OUTPUT_BILLBOARD input[1],
+    inout TriangleStream<GS_OUTPUT_BILLBOARD> outStream)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        outStream.Append(BillboardPosYawPitch(input[0], i));
+    }
+}
+
+struct GS_OUTPUT_PARTICLE
+{
+    float4  pos         : SV_Position;
+    float2  uv          : TEXCOORD;
+    float   age         : AGE;
+    float   lifeTime    : LIFETIME;
+};
+
+[maxvertexcount(4)]
+void GSParticle(
+    point VS_PARTICLE input[1],
+    inout TriangleStream<GS_OUTPUT_PARTICLE> outStream)
+{
+    VS_OUTPUT_BILLBOARD param;
+    param.pos = float4(input[0].pos, 1.0f);
+    param.size = input[0].size;
+    param.index = 0;
+    
+    GS_OUTPUT_PARTICLE output;
+    output.age = input[0].age;
+    output.lifeTime = input[0].lifeTime;
+    
+    for (int i = 0; i < 4; ++i)
+    {
+        GS_OUTPUT_BILLBOARD funcOut = BillboardPosYawPitch(param, i);
+        output.pos = funcOut.pos;
+        output.uv = funcOut.uv;
         outStream.Append(output);
+    }
+}
+
+[maxvertexcount(16)]
+void GSParticleSO(point VS_PARTICLE input[1],
+                        uint primID : SV_PrimitiveID,
+                        inout PointStream<VS_PARTICLE> outstream)
+{
+    VS_PARTICLE p = input[0];
+    p.age += fElapsedTime;
+    
+    if (p.isParticle)
+    {
+        if (p.age < p.lifeTime)
+        {
+            //살아있는 것만 다음 프레임 버퍼에 기록함
+            outstream.Append(p);
+        }
+    }
+    else
+    {
+        //파티클이 아닌 경우 => 정점들 새로 생성
+        for (int i = 0; i < 16; ++i)
+        {
+            VS_PARTICLE child = p;
+            outstream.Append(child);
+        }
     }
 }
 
@@ -170,6 +310,7 @@ void GSBillboard(point VS_OUTPUT_BILLBOARD input[1],
 float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
 {
     float3 lightColor = float3(0.96f, 0.9f, 0.85f);
+    normal = normalize(normal);
     
     //Ambient
     float3 ambient = 0.2f * lightColor * albedoColor.rgb;
@@ -182,7 +323,8 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     lightNormal.z = -1000.0f;
     lightNormal = normalize(lightNormal - worldPos);
     
-    float3 diffuse = saturate(dot(normalize(normal), lightNormal)) * lightColor
+    float3 diffuse = saturate(dot(normal, lightNormal))
+                        * lightColor
                         * albedoColor.rgb;
         
     //Specular
@@ -191,8 +333,15 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     float3 specular = float3(0.0f, 0.0f, 0.0f);
     if (fSpecularHighlight > 0.0f)
     {
-        specular = pow(max(dot(refNormal, normalize(gf3CameraPos - worldPos)), 0),
-                        fSpecularHighlight) * lightColor * albedoColor.rgb;
+        specular =  pow(
+                        max(
+                            dot(refNormal
+                            , normalize(gf3CameraPos - worldPos))
+                        , 0)
+                    , fSpecularHighlight)
+                    * lightColor
+                    * albedoColor.rgb
+                    * 0.4f; // 감쇠
     }
 
     return float4(ambient + diffuse + specular + f4EmissiveColor.rgb, albedoColor.a);
@@ -270,4 +419,12 @@ float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
     float weight = 0.5f;
     float4 colorModified = tex * (1 - weight) + BT601 * weight;
     return Lighting(input.wpos, input.normal, colorModified);
+}
+
+float4 PSParticle(GS_OUTPUT_PARTICLE input) : SV_Target
+{
+    float4 outColor = baseTex.Sample(sampleClamp, input.uv);
+    outColor.a *= (1 - input.age / input.lifeTime);
+
+    return outColor;
 }

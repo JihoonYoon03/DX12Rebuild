@@ -29,6 +29,16 @@ struct BillboardInput
 	XMFLOAT2 size;
 };
 
+struct ParticleVertex
+{
+	XMFLOAT3	pos;
+	XMFLOAT3	vel;
+	XMFLOAT2	size;
+	float		age;
+	float		lifetime;
+	UINT		isParticle;
+};
+
 struct CB_GameObjInfo
 {
 	XMFLOAT4X4	xmf4x4World;
