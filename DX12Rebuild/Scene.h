@@ -15,7 +15,7 @@ class CGameHud;
 class CUI;
 class CMesh;
 class CModel;
-class CShader;
+class CGraphicsShader;
 class CCamera;
 class CGameFramework;
 class CParticleSystem;
@@ -83,7 +83,7 @@ protected:
 	void DrawObjects(CFrameConstants& constants, bool screenSpace);
 	//-----------------------------------
 	std::shared_ptr<CCamera>					m_spCamera;
-	std::shared_ptr<CShader>					m_spShader;
+	std::shared_ptr<CGraphicsShader>					m_spShader;
 
 	std::vector<std::shared_ptr<CObjectBase>>	m_vObjects;
 };
@@ -256,7 +256,7 @@ private:
 class CUiScene : public CScene
 {
 public:
-	explicit CUiScene(const std::shared_ptr<CShader>& spShader);
+	explicit CUiScene(const std::shared_ptr<CGraphicsShader>& spShader);
 
 	HRESULT BuildObjects(const GraphicsResources& graphics) override;
 

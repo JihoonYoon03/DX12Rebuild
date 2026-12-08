@@ -3,7 +3,7 @@
 #include "GameObject.h"
 
 
-D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateDefaultPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc, UINT numElements)
+D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateGraphicsPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc, UINT numElements)
 {
 	//PSO Creation
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc;
@@ -106,18 +106,18 @@ HRESULT CompileShaderFromFile(ComPtr<ID3DBlob>& blob, const LPCWSTR fileName, co
 
 //----------------------------------
 // 
-// CShader
+// CGraphicsShader
 // 
 //----------------------------------
-CShader::CShader()
+CGraphicsShader::CGraphicsShader()
 {
 }
 
-CShader::~CShader()
+CGraphicsShader::~CGraphicsShader()
 {
 }
 
-HRESULT CShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
+HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 {
 	D3D12_ROOT_PARAMETER rootParams[7];
 
@@ -269,10 +269,10 @@ HRESULT CShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 	return S_OK;
 }
 
-HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
+HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 {
 	HRESULT hr = CreateRootSignature(cpDevice);
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() CreateRootSignature()\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() CreateRootSignature()\n"); return hr; }
 
 	//Input Layout
 	D3D12_INPUT_ELEMENT_DESC inputElemDesc[4] =
@@ -283,16 +283,16 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 		{ "NORMAL",		0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
 	};
 
-	D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc = CreateDefaultPipelineState(inputElemDesc);
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc = CreateGraphicsPipelineState(inputElemDesc);
 	psoDesc.pRootSignature = m_cpRootSignature.Get();
 
 	ComPtr<ID3DBlob> cpVS;
 	ComPtr<ID3DBlob> cpPS;
 
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSMain", "vs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile VSMain\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSMain\n"); return hr; }
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSMain", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSMain\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSMain\n"); return hr; }
 
 	//Shaders
 	psoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
@@ -310,7 +310,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//Texture PSO
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSTex", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSTex\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSTex\n"); return hr; }
 	m_cpPipelineState[ERenderState::Texture] = ComPtr<ID3D12PipelineState>{};
 	psoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
@@ -322,7 +322,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//Unlit PSO
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSUnlit", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSUnlit\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSUnlit\n"); return hr; }
 	m_cpPipelineState[ERenderState::Unlit] = ComPtr<ID3D12PipelineState>{};
 	psoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
@@ -334,7 +334,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//NormalMap PSO
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSNormalMap", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSNormalMap\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSNormalMap\n"); return hr; }
 	m_cpPipelineState[ERenderState::NormalMap] = ComPtr<ID3D12PipelineState>{};
 	psoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
@@ -346,9 +346,9 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//Skybox PSO
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSSky", "vs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile VSSky\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSSky\n"); return hr; }
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSSky", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSSky\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSSky\n"); return hr; }
 
 	m_cpPipelineState[ERenderState::Skybox] = ComPtr<ID3D12PipelineState>{};
 	psoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
@@ -367,7 +367,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSMain", "vs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile VSMain\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSMain\n"); return hr; }
 	psoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
 	psoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
 	psoDesc.DepthStencilState.DepthEnable = FALSE;
@@ -382,7 +382,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	uiBlend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
 	//-----------------------------------
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSUI", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSUI\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSUI\n"); return hr; }
 	psoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
 	hr = cpDevice->CreateGraphicsPipelineState(&psoDesc,
@@ -391,7 +391,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 
 	//MaskedUI PSO
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSMaskedUI", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSMaskedUI\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSMaskedUI\n"); return hr; }
 	psoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
 	psoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
 	hr = cpDevice->CreateGraphicsPipelineState(&psoDesc,
@@ -406,13 +406,13 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	ComPtr<ID3DBlob> cpGS;
 
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSBillboard", "vs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile VSBillboard\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSBillboard\n"); return hr; }
 	hr = CompileShaderFromFile(cpGS, L"Shaders.hlsl", "GSBillboardYaw", "gs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile GSBillboardYaw\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile GSBillboardYaw\n"); return hr; }
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSBillboard", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSBillboard\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSBillboard\n"); return hr; }
 
-	auto billboardPsoDesc = CreateDefaultPipelineState(inputElemDescBillboard, 2);
+	auto billboardPsoDesc = CreateGraphicsPipelineState(inputElemDescBillboard, 2);
 	billboardPsoDesc.pRootSignature = m_cpRootSignature.Get();
 	billboardPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
 	billboardPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
@@ -435,13 +435,13 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 		{ "LIFETIME",	0, DXGI_FORMAT_R32_FLOAT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
 		{ "ISPARTICLE", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
 	};
-	auto particleSOPsoDesc = CreateDefaultPipelineState(inputElemDescParticle, 6);
+	auto particleSOPsoDesc = CreateGraphicsPipelineState(inputElemDescParticle, 6);
 	particleSOPsoDesc.pRootSignature = m_cpRootSignature.Get();
 
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSParticle", "vs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile VSParticle\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSParticle\n"); return hr; }
 	hr = CompileShaderFromFile(cpGS, L"Shaders.hlsl", "GSParticleSO", "gs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile GSParticleSO\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile GSParticleSO\n"); return hr; }
 	
 	D3D12_SO_DECLARATION_ENTRY SODeclEntry[6] =
 	{
@@ -479,12 +479,12 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	if (FAILED(hr)) { OutputDebugString(L"ParticleSO PSO Creation Failed\n"); return hr; }
 
 	//ParticleRender PSO
-	auto particleRenderPsoDesc = CreateDefaultPipelineState(inputElemDescParticle, 6);
+	auto particleRenderPsoDesc = CreateGraphicsPipelineState(inputElemDescParticle, 6);
 	particleRenderPsoDesc.pRootSignature = m_cpRootSignature.Get();
 	hr = CompileShaderFromFile(cpGS, L"Shaders.hlsl", "GSParticle", "gs_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile GSParticle\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile GSParticle\n"); return hr; }
 	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSParticle", "ps_5_0");
-	if (FAILED(hr)) { OutputDebugString(L"CShader::CreateShader() Failed to compile PSParticle\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSParticle\n"); return hr; }
 
 	particleRenderPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
 	particleRenderPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
@@ -507,7 +507,7 @@ HRESULT CShader::CreateShader(const ComPtr<ID3D12Device>& cpDevice)
 	return S_OK;
 }
 
-HRESULT CShader::AddPipelineState(const ComPtr<ID3D12Device>& cpDevice, const ERenderState& state, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& pipelineState)
+HRESULT CGraphicsShader::AddPipelineState(const ComPtr<ID3D12Device>& cpDevice, const ERenderState& state, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& pipelineState)
 {
 	if (m_cpPipelineState.at(state)) {
 		ComPtr<ID3D12PipelineState> backup = m_cpPipelineState[state];
@@ -526,12 +526,12 @@ HRESULT CShader::AddPipelineState(const ComPtr<ID3D12Device>& cpDevice, const ER
 	return S_OK;
 }
 
-void CShader::SetGraphicsRootSignature(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)
+void CGraphicsShader::SetGraphicsRootSignature(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)
 {
 	cpCommandList->SetGraphicsRootSignature(m_cpRootSignature.Get());
 }
 
-void CShader::SetPipelineState(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList, const ERenderState& state)
+void CGraphicsShader::SetGraphicsPipeline(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList, const ERenderState& state)
 {
 	try
 	{
@@ -544,3 +544,121 @@ void CShader::SetPipelineState(const ComPtr<ID3D12GraphicsCommandList>& cpComman
 		return;
 	}
 }
+
+
+//------------------------------------------
+// 
+// CComputeShader
+// 
+//------------------------------------------
+CComputeShader::CComputeShader()
+{}
+
+CComputeShader::~CComputeShader()
+{}
+
+HRESULT CComputeShader::CreateRootSignature(const ComPtr<ID3D12Device>&cpDevice)
+{
+	D3D12_DESCRIPTOR_RANGE srvDescRange{};
+	srvDescRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	srvDescRange.BaseShaderRegister = 0;
+	srvDescRange.RegisterSpace = 0;
+	srvDescRange.NumDescriptors = 1;
+	srvDescRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+	D3D12_ROOT_PARAMETER rootParams[3]{};
+	rootParams[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[0].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[0].DescriptorTable.pDescriptorRanges = &srvDescRange;
+	rootParams[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+	D3D12_DESCRIPTOR_RANGE uavDescRange{};
+	uavDescRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+	uavDescRange.BaseShaderRegister = 0;
+	uavDescRange.RegisterSpace = 0;
+	uavDescRange.NumDescriptors = 1;
+	uavDescRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+	rootParams[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[1].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[1].DescriptorTable.pDescriptorRanges = &uavDescRange;
+	rootParams[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+	//FXAA 토글용
+	rootParams[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+	rootParams[2].Constants.Num32BitValues = 1;
+	rootParams[2].Constants.ShaderRegister = 0;
+	rootParams[2].Constants.RegisterSpace = 0;
+	rootParams[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+	D3D12_STATIC_SAMPLER_DESC samplerDesc{};
+	samplerDesc.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	samplerDesc.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	samplerDesc.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+	samplerDesc.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+	samplerDesc.ShaderRegister = 0;
+	samplerDesc.RegisterSpace = 0;
+	samplerDesc.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+	samplerDesc.MipLODBias = 0;
+	samplerDesc.MaxAnisotropy = 1;
+	samplerDesc.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+	samplerDesc.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+	samplerDesc.MinLOD = 0;
+	samplerDesc.MaxLOD = D3D12_FLOAT32_MAX;
+
+	D3D12_ROOT_SIGNATURE_DESC rootSigDesc{};
+	rootSigDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+	rootSigDesc.NumParameters = 3;
+	rootSigDesc.pParameters = rootParams;
+	rootSigDesc.NumStaticSamplers = 1;
+	rootSigDesc.pStaticSamplers = &samplerDesc;
+
+	ComPtr<ID3DBlob> cpBlob, cpErrBlob;
+	HRESULT hr = D3D12SerializeRootSignature(
+		&rootSigDesc,
+		D3D_ROOT_SIGNATURE_VERSION_1_0,
+		cpBlob.ReleaseAndGetAddressOf(),
+		cpErrBlob.ReleaseAndGetAddressOf());
+	if (FAILED(hr))
+	{
+		if (cpErrBlob)
+			OutputDebugStringA((char*)cpErrBlob->GetBufferPointer());
+		return hr;
+	}
+
+	hr = cpDevice->CreateRootSignature(
+		0,
+		cpBlob->GetBufferPointer(),
+		cpBlob->GetBufferSize(),
+		IID_PPV_ARGS(m_cpRootSignature.ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) { OutputDebugString(L"CComputeShader::CreateRootSignature() CreateRootSignature\n"); return hr; }
+
+	return S_OK;
+}
+
+HRESULT CComputeShader::CreateComputePSO(const ComPtr<ID3D12Device>& cpDevice)
+{
+	D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
+
+	ComPtr<ID3DBlob> cpCS;
+	HRESULT hr = CompileShaderFromFile(cpCS, L"PostProcess.hlsl", "CSFXAA", "cs_5_1");
+	if (FAILED(hr)) { OutputDebugString(L"CComputeShader::CreateComputePSO() Compile CS Failed\n"); return hr; }
+
+	psoDesc.pRootSignature = m_cpRootSignature.Get();
+	psoDesc.CS.pShaderBytecode = cpCS->GetBufferPointer();
+	psoDesc.CS.BytecodeLength = cpCS->GetBufferSize();
+
+	hr = cpDevice->CreateComputePipelineState(
+		&psoDesc,
+		IID_PPV_ARGS(m_cpPipelineState.ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) { OutputDebugString(L"CComputeShader::CreateComputePSO() CreateComputePSO Failed\n"); return hr; }
+
+	return S_OK;
+}
+
+void CComputeShader::SetComputePipeline(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)
+{
+	cpCommandList->SetComputeRootSignature(m_cpRootSignature.Get());
+	cpCommandList->SetPipelineState(m_cpPipelineState.Get());
+}
+

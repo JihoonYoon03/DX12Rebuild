@@ -57,10 +57,13 @@ bool CGameFramework::OnCreate(HINSTANCE hInstance, HWND hWnd)
 	if (FAILED(CreateDSV()))				return false;
 
 	if (FAILED(m_upDescHeapAllocator->CreateDescHeap(m_cpDevice)))		return false;
+	//디스크립터 힙 공간 할당받기
+	if (FAILED(m_upDescHeapAllocator->AllocateHeapSlot(m_sceneSRV)))		return false;
+	if (FAILED(m_upDescHeapAllocator->AllocateHeapSlot(m_postProcessUAV)))	return false;
 
+	if (FAILED(CreatePostProcessTextures()))	return false;
 
-
-	if (FAILED(BuildObjects()))				return false;
+	if (FAILED(BuildObjects()))					return false;
 	m_timer.Reset();
 
 	return true;
@@ -140,7 +143,7 @@ HRESULT CGameFramework::CreateRTVDSVDescHeaps()
 	descHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
 	descHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 	descHeapDesc.NodeMask = 0;
-	descHeapDesc.NumDescriptors = m_nSwapChainBuffers;
+	descHeapDesc.NumDescriptors = m_nSwapChainBuffers + 1; //0, 1: 백 버퍼, 2: 씬 렌더 타겟
 
 	HRESULT hr = m_cpDevice->CreateDescriptorHeap(&descHeapDesc, IID_PPV_ARGS(m_cpRTVDescHeap.GetAddressOf()));
 	if (FAILED(hr)) { OutputDebugString(L"RTVDescHeapCreationFailed\n"); return hr; }
@@ -309,7 +312,13 @@ HRESULT CGameFramework::BuildObjects()
 {
 	HRESULT hr = m_cpCommandList->Reset(m_cpCommandAllocator.Get(), NULL);
 	if (FAILED(hr)) return hr;
+	
+	m_upComputeShader = std::make_unique<CComputeShader>();
+	if (FAILED(m_upComputeShader->CreateRootSignature(m_cpDevice)))		return false;
+	if (FAILED(m_upComputeShader->CreateComputePSO(m_cpDevice)))		return false;
 
+	//--------------------------------
+	// [아래 코드는 AI로 구현됨]
 	const GraphicsResources graphics{ m_cpDevice, m_cpCommandList, *m_upDescHeapAllocator };
 
 	// Constant buffers shared by the render passes
@@ -327,8 +336,8 @@ HRESULT CGameFramework::BuildObjects()
 	}
 
 	// 메뉴 씬에서 공유할 UI 셰이더 생성
-	std::shared_ptr<CShader> spUiShader = std::make_shared<CShader>();
-	hr = spUiShader->CreateShader(graphics.device);
+	std::shared_ptr<CGraphicsShader> spUiShader = std::make_shared<CGraphicsShader>();
+	hr = spUiShader->CreateGraphicsPSO(graphics.device);
 	if (FAILED(hr)) return hr;
 
 	// 메인 메뉴, 스테이지 선택, 조작법 씬 생성
@@ -342,6 +351,7 @@ HRESULT CGameFramework::BuildObjects()
 		hr = scene->BuildObjects(graphics);
 		if (FAILED(hr)) return hr;
 	}
+	//--------------------------------
 
 	hr = m_cpCommandList->Close();
 	if (FAILED(hr)) return hr;
@@ -385,6 +395,9 @@ void CGameFramework::ReleaseObjects()
 	m_spStageSelectScene.reset();
 	m_spTutorialScene.reset();
 	//-----------------------------------
+	m_upComputeShader.reset();
+	m_cpSceneTexture.Reset();
+	m_cpPostProcessTexture.Reset();
 }
 
 void CGameFramework::ProcessInput()
@@ -394,6 +407,15 @@ void CGameFramework::ProcessInput()
 	UCHAR keys[256]{};
 	if (!::GetKeyboardState(keys)) ZeroMemory(keys, sizeof(keys));
 	//-----------------------------------
+	if ((keys[VK_F1] & 0x80) && !m_bF1KeyUp)
+	{
+		m_bEnableFXAA = !m_bEnableFXAA;
+		m_bF1KeyUp = true;
+	}
+	else if (!(keys[VK_F1] & 0x80))
+	{
+		m_bF1KeyUp = false;
+	}
 	if (const std::shared_ptr<CScene> scene = m_upCurrentScene.lock()) scene->ProcessInput(keys, m_timer.GetTimeElapsed());
 }
 
@@ -427,24 +449,27 @@ void CGameFramework::FrameAdvance()
 	m_cpCommandList->RSSetViewports(1, &m_viewport);
 	m_cpCommandList->RSSetScissorRects(1, &m_scissorRect);
 
-	D3D12_RESOURCE_BARRIER ResourceBarrier;
-	ResourceBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-	ResourceBarrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
-	ResourceBarrier.Transition.pResource = m_cpSwapChainBackBuffers[m_nSwapChainBufferIndex].Get();
-	ResourceBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-	ResourceBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	ResourceBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	//SceneTexture를 렌더 타겟으로 전환
+	D3D12_RESOURCE_BARRIER ResourceBarrier = MakeTransitionBarrier(
+		m_cpSceneTexture,
+		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+		D3D12_RESOURCE_STATE_RENDER_TARGET);
 	m_cpCommandList->ResourceBarrier(1, &ResourceBarrier);
 
-	D3D12_CPU_DESCRIPTOR_HANDLE RTVDescHandle = m_cpRTVDescHeap->GetCPUDescriptorHandleForHeapStart();
-	RTVDescHandle.ptr += (m_nSwapChainBufferIndex * m_nRTVDescIncrementSize);
-	D3D12_CPU_DESCRIPTOR_HANDLE DSVDescHandle = m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart();
-	m_cpCommandList->OMSetRenderTargets(1, &RTVDescHandle, TRUE, &DSVDescHandle);
+	//RTV를 백버퍼가 아닌 2번(m_cpSceneTexture)으로 설정
+	D3D12_CPU_DESCRIPTOR_HANDLE sceneRtvHandle = m_cpRTVDescHeap->GetCPUDescriptorHandleForHeapStart();
+	sceneRtvHandle.ptr += (m_nSwapChainBuffers * m_nRTVDescIncrementSize);
+	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart();
+	m_cpCommandList->OMSetRenderTargets(1, &sceneRtvHandle, TRUE, &dsvHandle);
 
 	float clearColor[4] = { 110 / 255.0f, 95 / 255.0f, 70 / 255.0f, 1.0f};
-	m_cpCommandList->ClearRenderTargetView(RTVDescHandle, clearColor, 0, NULL);
-	m_cpCommandList->ClearDepthStencilView(DSVDescHandle, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 1.0f, 0, 0, NULL);
+	m_cpCommandList->ClearRenderTargetView(sceneRtvHandle, clearColor, 0, NULL);
+	m_cpCommandList->ClearDepthStencilView(
+		dsvHandle,
+		D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+		1.0f, 0, 0, NULL);
 
+	//기존 씬 렌더링
 	//SRV Desc Heap 설정(모든 텍스쳐 통합)
 	m_cpCommandList->SetDescriptorHeaps(1, m_upDescHeapAllocator->GetDescriptorHeap());
 
@@ -453,9 +478,45 @@ void CGameFramework::FrameAdvance()
 	if (const std::shared_ptr<CScene> scene = m_upCurrentScene.lock())
 		scene->DrawScene(m_frameConstants);
 
-	ResourceBarrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-	ResourceBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
-	ResourceBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	//Compute 패스 준비
+	//씬 텍스쳐를 논 픽셀쉐이더 리소스로 전환
+	//후처리 텍스쳐를 카피 소스에서 무순서 접근으로 전환(후처리 진행을 위해)
+	D3D12_RESOURCE_BARRIER csBarriers[2] =
+	{
+		MakeTransitionBarrier(m_cpSceneTexture,
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+		MakeTransitionBarrier(m_cpPostProcessTexture,
+			D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+	};
+	m_cpCommandList->ResourceBarrier(2, csBarriers);
+
+	//Compute Shader 실행 (FXAA)
+	m_upComputeShader->SetComputePipeline(m_cpCommandList);
+	m_cpCommandList->SetComputeRootDescriptorTable(0, m_sceneSRV.gpuHandle);
+	m_cpCommandList->SetComputeRootDescriptorTable(1, m_postProcessUAV.gpuHandle);
+	UINT enableFXAA = m_bEnableFXAA;
+	m_cpCommandList->SetComputeRoot32BitConstants(2, 1, &enableFXAA, 0);
+	// +7 해줘야 8배수보다 작은 너비/높이여도 8배수에 맞게 Dispatch 가능
+	m_cpCommandList->Dispatch((m_nClientW + 7) / 8, (m_nClientH + 7) / 8, 1);
+
+	//결과 텍스쳐를 백버퍼로 복사, Present 복귀
+	D3D12_RESOURCE_BARRIER copyBarriers[2] =
+	{
+		MakeTransitionBarrier(m_cpPostProcessTexture,
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE),
+		MakeTransitionBarrier(m_cpSwapChainBackBuffers[m_nSwapChainBufferIndex],
+			D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST)
+	};
+	m_cpCommandList->ResourceBarrier(2, copyBarriers);
+
+	m_cpCommandList->CopyResource(
+		m_cpSwapChainBackBuffers[m_nSwapChainBufferIndex].Get(),
+		m_cpPostProcessTexture.Get());
+
+	ResourceBarrier = MakeTransitionBarrier(
+		m_cpSwapChainBackBuffers[m_nSwapChainBufferIndex],
+		D3D12_RESOURCE_STATE_COPY_DEST,
+		D3D12_RESOURCE_STATE_PRESENT);
 	m_cpCommandList->ResourceBarrier(1, &ResourceBarrier);
 
 	hr = m_cpCommandList->Close();
@@ -528,6 +589,8 @@ HRESULT CGameFramework::ResizeBackBuffers(WPARAM wParam)
 			m_cpSwapChainBackBuffers[i].Reset();
 		}
 		m_cpDepthStencilBuffer.Reset();
+		m_cpSceneTexture.Reset();
+		m_cpPostProcessTexture.Reset();
 
 		hr = m_cpdxgiSwapChain->ResizeBuffers(
 			m_nSwapChainBuffers,
@@ -545,6 +608,12 @@ HRESULT CGameFramework::ResizeBackBuffers(WPARAM wParam)
 
 		hr = CreateDSV();
 		if (FAILED(hr)) { OutputDebugString(L"ResizeBackBuffers(): CreateDSV() Failed\n"); return hr; }
+
+		if (m_cpSceneTexture || m_sceneSRV.cpuHandle.ptr != 0)
+		{
+			hr = CreatePostProcessTextures();
+			if (FAILED(hr)) return hr;
+		}
 
 		m_upCurrentScene.lock()->WindowResized(m_nClientW, m_nClientH);
 		//-----------------------------------
@@ -647,5 +716,78 @@ void CGameFramework::ProcessSceneMessage(HWND hWnd, UINT message, WPARAM key, LP
 		scene->KeyPressed(key, *this);
 	else if (message == WM_LBUTTONDOWN)
 		scene->Click(GET_X_LPARAM(data), GET_Y_LPARAM(data), *this);
+}
+
+HRESULT CGameFramework::CreatePostProcessTextures()
+{
+	D3D12_HEAP_PROPERTIES heapProps{};
+	heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
+	heapProps.CreationNodeMask = 1;
+	heapProps.VisibleNodeMask = 1;
+
+	D3D12_RESOURCE_DESC texDesc{};
+	texDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	texDesc.Width = m_nClientW;
+	texDesc.Height = m_nClientH;
+	texDesc.DepthOrArraySize = 1;
+	texDesc.MipLevels = 1;
+	texDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texDesc.SampleDesc.Count = 1;
+	texDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+
+	//Scene Render Target (RTV + SRV)
+	texDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+	D3D12_CLEAR_VALUE clearVal{};
+	clearVal.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	float clearColor[4] = { 110 / 255.0f, 95 / 255.0f, 70 / 255.0f, 1.0f };
+	::memcpy(&clearVal.Color, clearColor, sizeof(clearColor));
+
+	HRESULT hr = m_cpDevice->CreateCommittedResource(
+		&heapProps,
+		D3D12_HEAP_FLAG_NONE,
+		&texDesc,
+		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+		&clearVal,
+		IID_PPV_ARGS(m_cpSceneTexture.ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) return hr;
+
+	//RTV는 2번 슬롯에 생성
+	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle =
+		m_cpRTVDescHeap->GetCPUDescriptorHandleForHeapStart();
+	rtvHandle.ptr += m_nSwapChainBuffers * m_nRTVDescIncrementSize;
+	m_cpDevice->CreateRenderTargetView(m_cpSceneTexture.Get(), nullptr, rtvHandle);
+
+	//SRV 생성
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	srvDesc.Texture2D.MipLevels = 1;
+	m_cpDevice->CreateShaderResourceView(
+		m_cpSceneTexture.Get(),
+		&srvDesc,
+		m_sceneSRV.cpuHandle);
+
+	//Post Process Output (UAV)
+	texDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+	hr = m_cpDevice->CreateCommittedResource(
+		&heapProps,
+		D3D12_HEAP_FLAG_NONE,
+		&texDesc,
+		D3D12_RESOURCE_STATE_COPY_SOURCE,
+		nullptr,
+		IID_PPV_ARGS(m_cpPostProcessTexture.ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) return hr;
+
+	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
+	uavDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+	m_cpDevice->CreateUnorderedAccessView(
+		m_cpPostProcessTexture.Get(),
+		nullptr,
+		&uavDesc,
+		m_postProcessUAV.cpuHandle);
+
+	return S_OK;
 }
 //-----------------------------------

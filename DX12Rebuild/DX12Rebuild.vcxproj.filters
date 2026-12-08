@@ -143,6 +143,9 @@
     <FxCompile Include="Shaders.hlsl">
       <Filter>소스 파일\Shaders</Filter>
     </FxCompile>
+    <FxCompile Include="PostProcess.hlsl">
+      <Filter>소스 파일\Shaders</Filter>
+    </FxCompile>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Weapon.cpp">

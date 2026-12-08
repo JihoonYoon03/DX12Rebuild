@@ -2,7 +2,7 @@
 
 #include "Mesh.h"
 
-class CShader;
+class CGraphicsShader;
 
 // -------------------------------------------
 //
@@ -12,7 +12,7 @@ class CShader;
 class CParticleSystem
 {
 public:
-	CParticleSystem(std::shared_ptr<CShader>& spShader);
+	CParticleSystem(std::shared_ptr<CGraphicsShader>& spShader);
 	~CParticleSystem();
 
 	void Init(const GraphicsResources& graphics);
@@ -28,7 +28,7 @@ public:
 	void UpdateSO(ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
 
 private:
-	std::shared_ptr<CShader>	m_spShader;
+	std::shared_ptr<CGraphicsShader>	m_spShader;
 
 	//파티클 정보를 담는 버퍼
 	ComPtr<ID3D12Resource>		m_cpParticleBuffers[2];

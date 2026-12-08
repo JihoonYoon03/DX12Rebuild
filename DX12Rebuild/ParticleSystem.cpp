@@ -2,7 +2,7 @@
 #include "ParticleSystem.h"
 #include "Shader.h"
 
-CParticleSystem::CParticleSystem(std::shared_ptr<CShader>& spShader)
+CParticleSystem::CParticleSystem(std::shared_ptr<CGraphicsShader>& spShader)
 	: m_spShader(spShader)
 {}
 
@@ -110,14 +110,14 @@ void CParticleSystem::DrawParticles(ComPtr<ID3D12GraphicsCommandList>& cpCommand
 
 	if (m_nActiveParticles > 0)
 	{
-		m_spShader->SetPipelineState(cpCommandList, ERenderState::ParticleRender);
+		m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::ParticleRender);
 		cpCommandList->IASetPrimitiveTopology(D3D10_PRIMITIVE_TOPOLOGY_POINTLIST);
 		cpCommandList->IASetVertexBuffers(0, 1, &m_particleBufferViews[m_nSrcIndex]);
 		cpCommandList->DrawInstanced(m_nActiveParticles, 1, 0, 0);
 	}
 
 	//다음 프레임을 위한 파티클 정보 준비
-	m_spShader->SetPipelineState(cpCommandList, ERenderState::ParticleSO);
+	m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::ParticleSO);
 	UpdateSO(cpCommandList);
 }
 

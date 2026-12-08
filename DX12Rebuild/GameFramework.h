@@ -3,12 +3,13 @@
 #include "Timer.h"
 
 class CMesh;
-class CShader;
+class CGraphicsShader;
 class CDescHeapAllocator;
 class CTexture;
 class CModel;
 class CScene;
 class CGameScene;
+class CComputeShader;
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
 enum class EGameStage;
@@ -141,6 +142,18 @@ private:
 	//[아래 코드는 AI로 구현됨]
 	CFrameConstants						m_frameConstants;
 	//-----------------------------------
+
+	//Post Process
+	HRESULT					CreatePostProcessTextures();
+
+	ComPtr<ID3D12Resource>	m_cpSceneTexture;
+	ComPtr<ID3D12Resource>	m_cpPostProcessTexture;
+	DescHeapInfo			m_sceneSRV{};
+	DescHeapInfo			m_postProcessUAV{};
+
+	std::unique_ptr<CComputeShader>	m_upComputeShader;
+	bool							m_bEnableFXAA = true;
+	bool							m_bF1KeyUp = true;
 };
 //-----------------------------------
 

@@ -109,8 +109,8 @@ HRESULT CScene::InitScene(const ComPtr<ID3D12Device>& cpDevice)
 	if (m_spShader) return S_OK;
 
 	// 씬 셰이더 생성
-	m_spShader = std::make_shared<CShader>();
-	const HRESULT hr = m_spShader->CreateShader(cpDevice);
+	m_spShader = std::make_shared<CGraphicsShader>();
+	const HRESULT hr = m_spShader->CreateGraphicsPSO(cpDevice);
 	if (FAILED(hr)) m_spShader.reset();
 	return hr;
 }
@@ -206,7 +206,7 @@ void CScene::DrawObjects(CFrameConstants& constants, bool screenSpace)
 	{
 		if (object->IsScreenSpace() != screenSpace) continue;
 
-		m_spShader->SetPipelineState(cpCommandList, object->GetRenderState());
+		m_spShader->SetGraphicsPipeline(cpCommandList, object->GetRenderState());
 		object->DrawObject(constants);
 	}
 }
@@ -382,9 +382,10 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 			projection._11 / projection._22);
 	}
 //-----------------------------------
-	CScene::DrawScene(constants);
+	ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
+	m_spShader->SetGraphicsRootSignature(cpCommandList);
 
-	//빌보드
+	// World objects
 	CB_SceneInfo sceneInfo;
 	sceneInfo.view = Matrix4x4::Transpose(m_spCamera->GetView());
 	sceneInfo.proj = Matrix4x4::Transpose(m_spCamera->GetProj());
@@ -393,11 +394,30 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
 	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
 	sceneInfo.cameraPos = m_spCamera->GetPosition();
+
+	if (!constants.Bind(2, sceneInfo)) return;
+	DrawObjects(constants, false);
+	DrawParticles(constants);
+
+	//빌보드
+	sceneInfo.view = Matrix4x4::Transpose(m_spCamera->GetView());
+	sceneInfo.proj = Matrix4x4::Transpose(m_spCamera->GetProj());
+
+	sceneInfo.viewSky = m_spCamera->GetView();
+	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
+	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
+	sceneInfo.cameraPos = m_spCamera->GetPosition();
 	sceneInfo.fElapsedTime = m_fDeltaTime;
-	
+
 	constants.Bind(2, sceneInfo);
-	m_spShader->SetPipelineState(constants.GetCommandList(), ERenderState::Billboard);
+	m_spShader->SetGraphicsPipeline(constants.GetCommandList(), ERenderState::Billboard);
 	m_pTerrain->DrawGrasses(constants);
+
+	// 플레이어 HUD 생성
+	XMFLOAT4X4 identity = Matrix4x4::Identity();
+	CB_SceneInfo hudInfo{ identity, identity, identity };
+	if (!constants.Bind(2, hudInfo)) return;
+	DrawObjects(constants, true);
 }
 
 void CGameScene::DrawParticles(CFrameConstants& constants)
@@ -959,7 +979,7 @@ float CHelicopterGameScene::VictoryHoldTime() const
 
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
-CUiScene::CUiScene(const std::shared_ptr<CShader>& spShader)
+CUiScene::CUiScene(const std::shared_ptr<CGraphicsShader>& spShader)
 {
 	m_spShader = spShader;
 }

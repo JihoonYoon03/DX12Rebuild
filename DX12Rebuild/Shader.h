@@ -29,16 +29,16 @@ struct CB_SceneInfo
 };
 
 //Root Signature와 Shader Bytecode 지정 필요
-D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateDefaultPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc, UINT numElements = 4);
+D3D12_GRAPHICS_PIPELINE_STATE_DESC CreateGraphicsPipelineState(const D3D12_INPUT_ELEMENT_DESC* inputElemDesc, UINT numElements = 4);
 HRESULT CompileShaderFromFile(ComPtr<ID3DBlob>& blob, const LPCWSTR fileName, const LPCSTR entryPoint, const LPCSTR version);
 
-class CShader {
+class CGraphicsShader {
 public:
-	CShader();
-	virtual ~CShader();
+	CGraphicsShader();
+	virtual ~CGraphicsShader();
 
 	HRESULT CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice);
-	HRESULT CreateShader(const ComPtr<ID3D12Device>& cpDevice);
+	HRESULT CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice);
 	
 	HRESULT AddPipelineState(
 		const ComPtr<ID3D12Device>& cpDevice,
@@ -47,7 +47,7 @@ public:
 
 	void SetGraphicsRootSignature(
 		const ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
-	void SetPipelineState(
+	void SetGraphicsPipeline(
 		const ComPtr<ID3D12GraphicsCommandList>& cpCommandList,
 		const ERenderState& state);
 
@@ -56,4 +56,19 @@ protected:
 	//PSO
 	std::unordered_map<ERenderState, ComPtr<ID3D12PipelineState>> m_cpPipelineState;
 
+};
+
+class CComputeShader {
+public:
+	CComputeShader();
+	~CComputeShader();
+
+	HRESULT CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice);
+	HRESULT CreateComputePSO(const ComPtr<ID3D12Device>& cpDevice);
+
+	void SetComputePipeline(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
+
+protected:
+	ComPtr<ID3D12RootSignature>		m_cpRootSignature;
+	ComPtr<ID3D12PipelineState>		m_cpPipelineState;
 };
