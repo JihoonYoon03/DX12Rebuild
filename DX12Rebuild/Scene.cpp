@@ -394,30 +394,27 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
 	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
 	sceneInfo.cameraPos = m_spCamera->GetPosition();
-
-	if (!constants.Bind(2, sceneInfo)) return;
-	DrawObjects(constants, false);
-	DrawParticles(constants);
-
-	//빌보드
-	sceneInfo.view = Matrix4x4::Transpose(m_spCamera->GetView());
-	sceneInfo.proj = Matrix4x4::Transpose(m_spCamera->GetProj());
-
-	sceneInfo.viewSky = m_spCamera->GetView();
-	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
-	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
-	sceneInfo.cameraPos = m_spCamera->GetPosition();
 	sceneInfo.fElapsedTime = m_fDeltaTime;
 
-	constants.Bind(2, sceneInfo);
+	//오브젝트
+	if (!constants.Bind(2, sceneInfo)) return;
+	DrawObjects(constants, false);
+
+	//빌보드
 	m_spShader->SetGraphicsPipeline(constants.GetCommandList(), ERenderState::Billboard);
 	m_pTerrain->DrawGrasses(constants);
 
+	//파티클
+	DrawParticles(constants);
+
+//-----------------------------------
+//[아래 코드는 AI로 구현됨]
 	// 플레이어 HUD 생성
 	XMFLOAT4X4 identity = Matrix4x4::Identity();
 	CB_SceneInfo hudInfo{ identity, identity, identity };
 	if (!constants.Bind(2, hudInfo)) return;
 	DrawObjects(constants, true);
+//-----------------------------------
 }
 
 void CGameScene::DrawParticles(CFrameConstants& constants)
@@ -638,10 +635,13 @@ void CGameScene::UpdateProjectiles(float dt)
 			{
 				const ParticleVertex emitter{ 
 					Vector3::Lerp(start, end, closest),
-					Vector3::Multiply(-1.0f, shot->GetDirection()),
-					{0.1f, 0.1f}, 
+					Vector3::Lerp(
+						Vector3::Multiply(-1.0f, shot->GetDirection()),
+						XMFLOAT3(0.0f, 1.0f, 0.0f), 
+						0.5f),
+					{0.4f, 0.4f}, 
 					0.0f, 
-					0.8f,
+					1.0f,
 					0
 				};
 				m_spParticleSystem->AddEmitter(emitter);
