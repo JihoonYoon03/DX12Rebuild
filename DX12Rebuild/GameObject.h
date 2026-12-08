@@ -297,6 +297,8 @@ public:
 	bool IsHoming() const { return m_flight.target != nullptr; }
 	float GetClearance() const { return m_flight.clearance; }
 
+	const XMFLOAT3& GetDirection() const { return m_flight.direction; }
+
 private:
 	ProjectileData m_flight;
 };

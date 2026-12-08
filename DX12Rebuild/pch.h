@@ -284,7 +284,7 @@ namespace Vector3
 	{
 		return(TransformCoord(xmf3Vector, XMLoadFloat4x4(&xmmtx4x4Matrix)));
 	}
-	inline XMFLOAT3 Multiply(float fScalar, XMFLOAT3& xmf3Vector)
+	inline XMFLOAT3 Multiply(float fScalar, const XMFLOAT3& xmf3Vector)
 	{
 		XMFLOAT3 xmf3Result;
 		XMStoreFloat3(&xmf3Result, fScalar * XMLoadFloat3(&xmf3Vector));

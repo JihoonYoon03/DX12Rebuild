@@ -282,7 +282,7 @@ void GSParticle(
     }
 }
 
-[maxvertexcount(16)]
+[maxvertexcount(32)]
 void GSParticleSO(point VS_PARTICLE input[1],
                         uint primID : SV_PrimitiveID,
                         inout PointStream<VS_PARTICLE> outstream)
@@ -303,7 +303,7 @@ void GSParticleSO(point VS_PARTICLE input[1],
     else
     {
         //파티클이 아닌 경우 => 정점들 새로 생성
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < 32; ++i)
         {
             VS_PARTICLE child = p;
             child.isParticle = 1;
@@ -311,11 +311,15 @@ void GSParticleSO(point VS_PARTICLE input[1],
             child.size = input[0].size;
             child.lifeTime = input[0].lifeTime;
             child.pos = input[0].pos;
-            child.vel =
+            
+            float3 randomDir =
                     float3(
-                        srand(i + primID + 0.1f) * 5.0f,
-                        5.0f + max(srand(i + primID + 1.7f), 0.0f) * 10.0f,
-                        srand(i + primID + 2.9f) * 5.0f);
+                        srand(i + primID + 0.1f),
+                        srand(i + primID + 1.7f),
+                        srand(i + primID + 2.9f));
+            
+            float speed = 5.0f;
+            child.vel = normalize(input[0].vel + randomDir * 0.5f) * speed;
             outstream.Append(child);
         }
     }
@@ -419,7 +423,7 @@ float4 PSUI(VS_OUTPUT input) : SV_Target
 
 float4 PSMaskedUI(VS_OUTPUT input) : SV_Target
 {
-    float Speed = 0.8f;
+    float Speed = 0.2f;
     float dTime = frac(fElapsedTime * Speed);
     return maskTex.Sample(sampleWrap, input.uv).r * (baseTex.Sample(sampleWrap, input.uv + dTime) + 0.1f);
 }
@@ -445,7 +449,7 @@ float4 PSParticle(GS_OUTPUT_PARTICLE input) : SV_Target
     //float4 outColor = baseTex.Sample(sampleClamp, input.uv);
     
     //단순 원형 파티클
-    float4 outColor = float4(1.0f, 0.2f, 0.0f, 1.0f);
+    float4 outColor = float4(1.0f, 0.3f, 0.0f, 1.0f);
     outColor.a = max(0.0f, 1.0f - length((input.uv - 0.5f) * 2));
     outColor.a *= (1 - input.age / input.lifeTime);
 

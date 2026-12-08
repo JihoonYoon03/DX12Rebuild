@@ -572,7 +572,14 @@ void CGameScene::SpawnProjectile(const XMFLOAT3& position, const ProjectileData&
 	// 발사 위치에 포구 화염 파티클 에미터 추가
 	if (m_spParticleSystem)
 	{
-		const ParticleVertex emitter{ position, {}, { 0.8f, 0.8f }, 0.0f, 0.25f, 0 };
+		const ParticleVertex emitter{ 
+			position,
+			data.direction,
+			{ 0.8f, 0.8f },
+			0.0f,
+			0.25f,
+			0 
+		};
 		m_spParticleSystem->AddEmitter(emitter);
 	}
 }
@@ -609,7 +616,14 @@ void CGameScene::UpdateProjectiles(float dt)
 			// 충돌 지점에 폭발 파티클 에미터 추가
 			if (m_spParticleSystem)
 			{
-				const ParticleVertex emitter{ Vector3::Lerp(start, end, closest), {}, { 0.2f, 0.2f }, 0.0f, 0.6f, 0 };
+				const ParticleVertex emitter{ 
+					Vector3::Lerp(start, end, closest),
+					Vector3::Multiply(-1.0f, shot->GetDirection()),
+					{0.1f, 0.1f}, 
+					0.0f, 
+					0.8f,
+					0
+				};
 				m_spParticleSystem->AddEmitter(emitter);
 			}
 			shot->Expire();
