@@ -18,6 +18,7 @@ class CModel;
 class CShader;
 class CCamera;
 class CGameFramework;
+class CParticleSystem;
 struct ProjectileData;
 
 //-----------------------------------
@@ -75,6 +76,8 @@ public:
 	virtual void DrawScene(CFrameConstants& constants);
 
 protected:
+	virtual void DrawParticles(CFrameConstants& constants) {}
+
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
 	void DrawObjects(CFrameConstants& constants, bool screenSpace);
@@ -83,7 +86,6 @@ protected:
 	std::shared_ptr<CShader>					m_spShader;
 
 	std::vector<std::shared_ptr<CObjectBase>>	m_vObjects;
-
 };
 //-----------------------------------
 
@@ -160,9 +162,14 @@ private:
 	void Win();
 	//-----------------------------------
 
+	void DrawParticles(CFrameConstants& constants) override;
+
 	// 모든 게임 오브젝트의 소유자는 CScene::m_vObjects이다.
 	CTerrainObject* m_pTerrain = nullptr;
 	CVehicleObject* m_pPlayer = nullptr;
+
+	std::shared_ptr<CParticleSystem> m_spParticleSystem;
+	float			m_fDeltaTime = 0.0f;
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
 	CMeshObject* m_pLockMarker = nullptr;

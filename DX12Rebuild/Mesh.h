@@ -36,7 +36,7 @@ struct ParticleVertex
 	XMFLOAT2	size;
 	float		age;
 	float		lifetime;
-	UINT		isParticle;
+	UINT		isParticle = 0;
 };
 
 struct CB_GameObjInfo

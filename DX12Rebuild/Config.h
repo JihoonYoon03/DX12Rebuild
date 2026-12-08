@@ -35,7 +35,8 @@ namespace config::stage
 	constexpr float TerrainGrassRandomMax = 1.3f;
 	constexpr float TerrainHorizontalScale = 1.57837f;
 	constexpr float TerrainVerticalScale = 0.07539f;
-	constexpr float MaxParticles = 2048;
+	constexpr UINT MaxParticles = 2048;
+	constexpr UINT MaxEmitterSpawnPerFrame = 64;
 	//-----------------------------------
 	constexpr float TerrainEdge = (TerrainSamples - 1) * 0.5f * TerrainHorizontalScale;
 	constexpr float UsableHalf = TerrainEdge - 24.0f;

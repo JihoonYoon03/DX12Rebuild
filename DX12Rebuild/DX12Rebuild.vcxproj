@@ -161,6 +161,7 @@
     <!-- =================================== -->
     <!-- [아래 코드는 AI로 구현됨] -->
     <!-- =================================== -->
+    <ClInclude Include="ParticleSystem.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Weapon.h" />
     <ClInclude Include="Scene.h" />
@@ -188,6 +189,7 @@
     <!-- =================================== -->
     <!-- [아래 코드는 AI로 구현됨] -->
     <!-- =================================== -->
+    <ClCompile Include="ParticleSystem.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="Weapon.cpp" />
     <ClCompile Include="Scene.cpp" />

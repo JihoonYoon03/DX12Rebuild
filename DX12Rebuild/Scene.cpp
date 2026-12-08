@@ -6,6 +6,7 @@
 #include "Shader.h"
 #include "Texture.h"
 #include "GameFramework.h"
+#include "ParticleSystem.h"
 
 using namespace config::stage;
 
@@ -172,7 +173,7 @@ void CScene::ReleaseObjects()
 
 void CScene::DrawScene(CFrameConstants& constants)
 {
-	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
+	ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
 	m_spShader->SetGraphicsRootSignature(cpCommandList);
 
 	// World objects
@@ -187,6 +188,7 @@ void CScene::DrawScene(CFrameConstants& constants)
 
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, false);
+	DrawParticles(constants);
 
 	// 플레이어 HUD 생성
 	const XMFLOAT4X4 identity = Matrix4x4::Identity();
@@ -270,6 +272,11 @@ HRESULT CGameScene::BuildObjects(const GraphicsResources& graphics)
 	m_pLockMarker = marker.get();
 	AddObject(std::move(marker));
 	//-----------------------------------
+
+	// 파티클 시스템 생성
+	m_spParticleSystem = std::make_shared<CParticleSystem>(m_spShader);
+	m_spParticleSystem->Init(graphics);
+
 	return S_OK;
 }
 
@@ -290,14 +297,14 @@ std::shared_ptr<CModel> CGameScene::FindModel(const char* path) const
 	return found != m_models.end() ? found->second : nullptr;
 }
 //-----------------------------------
-
-//-----------------------------------
-//[아래 코드는 AI로 구현됨]
 std::shared_ptr<CModel> CGameScene::LoadModel(const GraphicsResources& graphics, const char* path, const XMFLOAT3& offset)
 {
 	std::shared_ptr<CModel> model = FindModel(path);
 	if (model) return model;
 
+
+	//-----------------------------------
+	//[아래 코드는 AI로 구현됨]
 	// 움직일 부품과 그 부품을 따라갈 프레임 지정
 	std::vector<ModelFrameTag> frameTags;
 	const std::string modelPath(path);
@@ -319,6 +326,7 @@ std::shared_ptr<CModel> CGameScene::LoadModel(const GraphicsResources& graphics,
 	{
 		frameTags = { { "rotor" }, { "black_m_6" }, { "black_m_7" } };
 	}
+	//-----------------------------------
 
 	// 모델을 생성하고 지정한 프레임 태그로 로드
 	model = std::make_shared<CModel>();
@@ -332,7 +340,6 @@ std::shared_ptr<CModel> CGameScene::LoadModel(const GraphicsResources& graphics,
 	m_models.emplace(modelPath, model);
 	return model;
 }
-//-----------------------------------
 
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
@@ -344,35 +351,37 @@ void CGameScene::ReleaseUploadBuffers()
 }
 //-----------------------------------
 
-//-----------------------------------
-//[아래 코드는 AI로 구현됨]
 void CGameScene::ReleaseObjects()
 {
+//-----------------------------------
+//[아래 코드는 AI로 구현됨]
 	if (m_pPlayer) m_pPlayer->ResetCombat();
 	m_vEnemies.clear();
 	m_vAttackers.clear();
 	m_vProjectiles.clear();
 	m_vStageObjects.clear();
 	m_upHud.reset();
+	m_spParticleSystem.reset();
 	m_pPlayer = nullptr;
 	m_pTerrain = nullptr;
 	m_pLockMarker = nullptr;
+//-----------------------------------
 	CScene::ReleaseObjects();
 	m_models.clear();
 	m_upBoxMesh.reset();
 }
-//-----------------------------------
 
-//-----------------------------------
-//[아래 코드는 AI로 구현됨]
 void CGameScene::DrawScene(CFrameConstants& constants)
 {
+//-----------------------------------
+//[아래 코드는 AI로 구현됨]
 	if (m_upHud)
 	{
 		const XMFLOAT4X4 projection = m_spCamera->GetProj();
 		m_upHud->Update(*m_pPlayer, m_state == EStageState::Victory, m_state == EStageState::Defeat,
 			projection._11 / projection._22);
 	}
+//-----------------------------------
 	CScene::DrawScene(constants);
 
 	//빌보드
@@ -384,12 +393,30 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
 	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
 	sceneInfo.cameraPos = m_spCamera->GetPosition();
+	sceneInfo.fElapsedTime = m_fDeltaTime;
 	
 	constants.Bind(2, sceneInfo);
 	m_spShader->SetPipelineState(constants.GetCommandList(), ERenderState::Billboard);
 	m_pTerrain->DrawGrasses(constants);
 }
-//-----------------------------------
+
+void CGameScene::DrawParticles(CFrameConstants& constants)
+{
+	if (!m_spParticleSystem) return;
+
+	CB_SceneInfo sceneInfo;
+	sceneInfo.view = Matrix4x4::Transpose(m_spCamera->GetView());
+	sceneInfo.proj = Matrix4x4::Transpose(m_spCamera->GetProj());
+
+	sceneInfo.viewSky = m_spCamera->GetView();
+	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
+	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
+	sceneInfo.cameraPos = m_spCamera->GetPosition();
+	sceneInfo.fElapsedTime = m_fDeltaTime;
+
+	if (!constants.Bind(2, sceneInfo)) return;
+	m_spParticleSystem->DrawParticles(constants.GetCommandList());
+}
 
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
@@ -436,6 +463,7 @@ void CGameScene::BeginStage(EGameStage stage)
 	m_stage = stage;
 	m_state = EStageState::Playing;
 	m_fResultTimer = 0.0f;
+	if (m_spParticleSystem) m_spParticleSystem->ResetCount();
 	m_pPlayer->ResetCombat();
 	std::fill(std::begin(m_keys), std::end(m_keys), UCHAR{});
 	ClearStageObjects();
@@ -482,6 +510,7 @@ void CGameScene::CheckStageTransition(CGameFramework& framework)
 void CGameScene::Update(float dt)
 {
 	dt = std::clamp(dt, 0.0f, MaxTimeStep);
+	m_fDeltaTime = dt;
 	if (m_state == EStageState::Finished) return;
 	if (m_state != EStageState::Playing)
 	{
@@ -539,6 +568,13 @@ void CGameScene::SpawnProjectile(const XMFLOAT3& position, const ProjectileData&
 	std::shared_ptr<CProjectileObject> shot = std::make_shared<CProjectileObject>(*m_upBoxMesh, position, data);
 	m_vProjectiles.push_back(shot.get());
 	AddObject(std::move(shot));
+
+	// 발사 위치에 포구 화염 파티클 에미터 추가
+	if (m_spParticleSystem)
+	{
+		const ParticleVertex emitter{ position, {}, { 0.8f, 0.8f }, 0.0f, 0.25f, 0 };
+		m_spParticleSystem->AddEmitter(emitter);
+	}
 }
 //-----------------------------------
 
@@ -568,7 +604,16 @@ void CGameScene::UpdateProjectiles(float dt)
 			}
 		}
 		if (hitObject) hitObject->ApplyDamage();
-		if (closest <= 1.0f) shot->Expire();
+		if (closest <= 1.0f)
+		{
+			// 충돌 지점에 폭발 파티클 에미터 추가
+			if (m_spParticleSystem)
+			{
+				const ParticleVertex emitter{ Vector3::Lerp(start, end, closest), {}, { 0.2f, 0.2f }, 0.0f, 0.6f, 0 };
+				m_spParticleSystem->AddEmitter(emitter);
+			}
+			shot->Expire();
+		}
 	}
 	std::erase_if(m_vProjectiles, [this](const CProjectileObject* shot)
 	{
@@ -972,7 +1017,7 @@ void CUiScene::DrawScene(CFrameConstants& constants)
 	//-----------------------------------
 
 	const CB_SceneInfo sceneInfo
-	{ view, projection, view, m_spCamera->GetPosition(), m_fTime };
+	{ view, projection, view, {}, m_fTime };
 
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, true);

@@ -25,8 +25,6 @@ struct CB_SceneInfo
 	XMFLOAT4X4	proj;
 	XMFLOAT4X4	viewSky;
 	XMFLOAT3	cameraPos;
-	//임시로 이렇게 설정함. 실제 시간값 아님에 주의
-	float fTime = 0.0f;
 	float fElapsedTime = 0.0f;
 };
 

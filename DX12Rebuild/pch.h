@@ -77,6 +77,11 @@ using Microsoft::WRL::ComPtr;
 template<class T>
 inline constexpr UINT GetTypeSize256() { return (sizeof(T) + 255) & ~255; }
 
+D3D12_RESOURCE_BARRIER MakeTransitionBarrier(
+	ComPtr<ID3D12Resource>& resource,
+	D3D12_RESOURCE_STATES before,
+	D3D12_RESOURCE_STATES after);
+
 HRESULT CreateBufferResource(
 	const ComPtr<ID3D12Device>& cpDevice,
 	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList,
@@ -130,7 +135,7 @@ public:
 	HRESULT Create(const GraphicsResources& graphics);
 	void Release();
 	void BeginFrame() { m_nextSlot = 0; }
-	const ComPtr<ID3D12GraphicsCommandList>& GetCommandList() const { return m_cpCommandList; }
+	ComPtr<ID3D12GraphicsCommandList>& GetCommandList() { return m_cpCommandList; }
 
 	template<class T>
 	bool Bind(UINT rootParameter, const T& data)

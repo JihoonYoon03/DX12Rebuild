@@ -27,7 +27,6 @@ cbuffer cbSceneInfo : register(b2)
     matrix  gmtxProjection;
     matrix  gmtxViewSky;
     float3  gf3CameraPos;
-    float   fTime;
     float   fElapsedTime;
 }
 
@@ -38,6 +37,11 @@ Texture2DArray grassTexArray : register(t3);
 
 SamplerState sampleWrap : register(s0);
 SamplerState sampleClamp : register(s1);
+
+float srand(float seed)
+{
+    return frac(sin(seed * 12.9898f + fElapsedTime * 78.233f) * 43758.5453f) * 2.0f - 1.0f;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -258,6 +262,8 @@ void GSParticle(
     point VS_PARTICLE input[1],
     inout TriangleStream<GS_OUTPUT_PARTICLE> outStream)
 {
+    if (input[0].isParticle == 0) return;
+    
     VS_OUTPUT_BILLBOARD param;
     param.pos = float4(input[0].pos, 1.0f);
     param.size = input[0].size;
@@ -283,6 +289,8 @@ void GSParticleSO(point VS_PARTICLE input[1],
 {
     VS_PARTICLE p = input[0];
     p.age += fElapsedTime;
+    p.vel.y += -9.8f * fElapsedTime;
+    p.pos += p.vel * fElapsedTime;
     
     if (p.isParticle)
     {
@@ -298,6 +306,16 @@ void GSParticleSO(point VS_PARTICLE input[1],
         for (int i = 0; i < 16; ++i)
         {
             VS_PARTICLE child = p;
+            child.isParticle = 1;
+            child.age = 0.0f;
+            child.size = input[0].size;
+            child.lifeTime = input[0].lifeTime;
+            child.pos = input[0].pos;
+            child.vel =
+                    float3(
+                        srand(i + primID + 0.1f) * 5.0f,
+                        5.0f + max(srand(i + primID + 1.7f), 0.0f) * 10.0f,
+                        srand(i + primID + 2.9f) * 5.0f);
             outstream.Append(child);
         }
     }
@@ -402,7 +420,7 @@ float4 PSUI(VS_OUTPUT input) : SV_Target
 float4 PSMaskedUI(VS_OUTPUT input) : SV_Target
 {
     float Speed = 0.8f;
-    float dTime = frac(fTime * Speed);
+    float dTime = frac(fElapsedTime * Speed);
     return maskTex.Sample(sampleWrap, input.uv).r * (baseTex.Sample(sampleWrap, input.uv + dTime) + 0.1f);
 }
 
@@ -423,7 +441,12 @@ float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
 
 float4 PSParticle(GS_OUTPUT_PARTICLE input) : SV_Target
 {
-    float4 outColor = baseTex.Sample(sampleClamp, input.uv);
+    //파티클 텍스쳐를 통한 방식
+    //float4 outColor = baseTex.Sample(sampleClamp, input.uv);
+    
+    //단순 원형 파티클
+    float4 outColor = float4(1.0f, 0.2f, 0.0f, 1.0f);
+    outColor.a = max(0.0f, 1.0f - length((input.uv - 0.5f) * 2));
     outColor.a *= (1 - input.age / input.lifeTime);
 
     return outColor;
