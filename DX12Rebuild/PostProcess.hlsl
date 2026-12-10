@@ -17,8 +17,9 @@ float CalcLuma(float3 rgb)
 [numthreads(8, 8, 1)]
 void CSFXAA(uint3 tid : SV_DispatchThreadID)
 {
+//--------------------------------------
+//[AI로 작성된 코드]
     //FXAA 방식
-    //추후에 알고리즘 더 공부하기
     
     uint width, height;
     //텍스쳐의 폭과 높이 가져오기
@@ -57,36 +58,40 @@ void CSFXAA(uint3 tid : SV_DispatchThreadID)
     float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
     float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
     float lumaRange = lumaMax - lumaMin;
-
+    
+    float4 finalColor = float4(rgbM, 1.0f);
+    
     //대비가 작은 부분은 원본 유지
     //값에 따라 경계선으로 잡히는 부분 달라짐
-    if (lumaRange < max(0.0312f, lumaMax * 0.125f))
+    if (lumaRange > max(0.0312f, lumaMax * 0.125f))
     {
-        outputTex[tid.xy] = float4(rgbM, 1.0f);
-        return;
-    }
+        //경계 방향 추정하기
+        float2 dir;
+        dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
+        dir.y = ((lumaNW + lumaSW) - (lumaNE + lumaSE));
 
-    //경계 방향 추정하기
-    float2 dir;
-    dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
-    dir.y = ((lumaNW + lumaSW) - (lumaNE + lumaSE));
+        float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25f * 0.25f), 1.0f / 128.0f);
+        float rcpDirMin = 1.0f / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+        //블러 반경
+        float blurRange = 4.0f;
+        dir = clamp(dir * rcpDirMin, float2(-blurRange, -blurRange), float2(blurRange, blurRange)) * texelSize;
 
-    float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25f * 0.25f), 1.0f / 128.0f);
-    float rcpDirMin = 1.0f / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-    //블러 반경
-    float blurRange = 4.0f;
-    dir = clamp(dir * rcpDirMin, float2(-blurRange, -blurRange), float2(blurRange, blurRange)) * texelSize;
-
-    //경계 방향을 따라 보간 샘플링
-    float3 rgbA = 0.5f * (
+        //경계 방향을 따라 보간 샘플링
+        float3 rgbA = 0.5f * (
         inputTex.SampleLevel(sampleClamp, uv + dir * (1.0f / 3.0f - 0.5f), 0).rgb +
         inputTex.SampleLevel(sampleClamp, uv + dir * (2.0f / 3.0f - 0.5f), 0).rgb);
-    float3 rgbB = rgbA * 0.5f + 0.25f * (
+        float3 rgbB = rgbA * 0.5f + 0.25f * (
         inputTex.SampleLevel(sampleClamp, uv + dir * -0.5f, 0).rgb +
         inputTex.SampleLevel(sampleClamp, uv + dir * 0.5f, 0).rgb);
 
-    float lumaB = CalcLuma(rgbB);
-    float3 finalColor = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
-
-    outputTex[tid.xy] = float4(finalColor, 1.0f);
+        float lumaB = CalcLuma(rgbB);
+        finalColor = (lumaB < lumaMin || lumaB > lumaMax) ? float4(rgbA, 1.0f) : float4(rgbB, 1.0f);
+    }
+//--------------------------------------
+//[직접 작성한 코드]
+    float vigStrength = 1.0f;
+    finalColor *= saturate(1.0f - vigStrength * pow(distance(float2(0.5f, 0.5f), uv), 4));
+    
+    outputTex[tid.xy] = finalColor;
+//--------------------------------------
 }
