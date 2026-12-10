@@ -170,6 +170,7 @@ HRESULT CTerrainObject::CreatePlantsBuffer(const GraphicsResources& graphics)
 	float scaleY = m_Transform.scale.y;
 	float scaleZ = m_Transform.scale.z;
 
+	//ÀÜµð ½É±â
 	for (int i = 0; i < config::stage::TerrainGrassInstanceMax; ++i)
 	{
 		BillboardInput data;

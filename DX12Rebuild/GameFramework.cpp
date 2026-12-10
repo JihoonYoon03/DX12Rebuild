@@ -496,7 +496,7 @@ void CGameFramework::FrameAdvance()
 	m_cpCommandList->SetComputeRootDescriptorTable(1, m_postProcessUAV.gpuHandle);
 	UINT enableFXAA = m_bEnableFXAA;
 	m_cpCommandList->SetComputeRoot32BitConstants(2, 1, &enableFXAA, 0);
-	// +7 해줘야 8배수보다 작은 너비/높이여도 8배수에 맞게 Dispatch 가능
+	// +7해서 8배수로 올림하여 Dispatch
 	m_cpCommandList->Dispatch((m_nClientW + 7) / 8, (m_nClientH + 7) / 8, 1);
 
 	//결과 텍스쳐를 백버퍼로 복사, Present 복귀

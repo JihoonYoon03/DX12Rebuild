@@ -7,10 +7,21 @@ Texture2D<float4> inputTex : register(t0);
 RWTexture2D<float4> outputTex : register(u0);
 SamplerState sampleClamp : register(s0);
 
+//--------------------------------------
+//[AI로 작성된 코드]
 float CalcLuma(float3 rgb)
 {
     return dot(rgb, float3(0.299f, 0.587f, 0.114f));
 }
+//--------------------------------------
+
+//--------------------------------------
+//[직접 작성한 코드]
+float Vignette(float2 uv, float strength)
+{
+    return saturate(1.0f - strength * pow(distance(float2(0.5f, 0.5f), uv), 4));
+}
+//--------------------------------------
 
 //하나의 쓰레드 그룹에 8*8개의 쓰레드 존재
 //SV_DispatchThreadID로 전체 쓰레드중의 인덱스 = 텍스쳐의 현재 픽셀 위치 알아냄
@@ -61,9 +72,15 @@ void CSFXAA(uint3 tid : SV_DispatchThreadID)
     
     float4 finalColor = float4(rgbM, 1.0f);
     
-    //대비가 작은 부분은 원본 유지
-    //값에 따라 경계선으로 잡히는 부분 달라짐
-    if (lumaRange > max(0.0312f, lumaMax * 0.125f))
+    //lumaRange, 즉 현재 텍셀과 주변 텍셀들의 최대 밝기와 최소 밝기 차이가
+    //임계값보다 작으면 경계선이 아니다.
+    //절대 임계값, 경계로 인정하기 위한 최소 밝기 차이
+    //값이 줄어들면 어두운 영역의 미세한 밝기 차이도 경계로 인식
+    float edgeAbsLimit = 0.0156f;
+    //상대 임계값, 주변 최대 밝기에 비례하는 밝기 차이 기준.
+    //값이 줄어들면 밝은 영역의 미세한 밝기 차이도 경계로 인식
+    float edgeRelLimit = 0.063f;
+    if (lumaRange > max(edgeAbsLimit, lumaMax * edgeRelLimit))
     {
         //경계 방향 추정하기
         float2 dir;
@@ -89,8 +106,7 @@ void CSFXAA(uint3 tid : SV_DispatchThreadID)
     }
 //--------------------------------------
 //[직접 작성한 코드]
-    float vigStrength = 1.0f;
-    finalColor *= saturate(1.0f - vigStrength * pow(distance(float2(0.5f, 0.5f), uv), 4));
+    finalColor *= Vignette(uv, 1.0f);
     
     outputTex[tid.xy] = finalColor;
 //--------------------------------------
