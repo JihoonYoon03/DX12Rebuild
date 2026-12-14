@@ -21,7 +21,8 @@ HRESULT CreateBufferResource(
 	D3D12_HEAP_TYPE heapType,
 	D3D12_RESOURCE_STATES resourceStates,
 	ComPtr<ID3D12Resource>* pUploadBuffer,
-	D3D12_RESOURCE_DESC* resourceDesc
+	D3D12_RESOURCE_DESC* resourceDesc,
+	D3D12_CLEAR_VALUE* clearValue
 )
 {
 	D3D12_HEAP_PROPERTIES heapProperties;
@@ -48,6 +49,7 @@ HRESULT CreateBufferResource(
 		resDesc.Format = DXGI_FORMAT_UNKNOWN;
 		resDesc.SampleDesc.Count = 1;
 		resDesc.SampleDesc.Quality = 0;
+		//BUFFER dimension¿Ãπ«∑Œ ROW_MAJOR.
 		resDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
 		resDesc.Flags = D3D12_RESOURCE_FLAG_NONE;
 	}

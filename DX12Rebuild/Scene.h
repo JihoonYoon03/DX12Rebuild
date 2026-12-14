@@ -73,6 +73,7 @@ public:
 	virtual void ReleaseUploadBuffers();
 	virtual void ReleaseObjects();
 
+	virtual void DrawShadowPass(CFrameConstants& constants) {}
 	virtual void DrawScene(CFrameConstants& constants);
 
 protected:
@@ -104,6 +105,7 @@ public:
 	void ReleaseUploadBuffers() override;
 	void ReleaseObjects() override;
 
+	void DrawShadowPass(CFrameConstants& constants) override;
 	void DrawScene(CFrameConstants& constants) override;
 
 	void ProcessInput(UCHAR* keys, float dt) override;
@@ -129,6 +131,7 @@ protected:
 	virtual bool HasReachedExit() const { return false; }
 	virtual float VictoryHoldTime() const { return config::stage::VictoryDelay; }
 
+	HRESULT CreateShadowMapBuffer(const GraphicsResources& graphics);
 	void SetPlayer(CVehicleObject* player);
 	const CTerrainObject& Terrain() const { return *m_pTerrain; }
 	XMFLOAT3 OnTerrain(float x, float z, float offset) const;
@@ -144,6 +147,10 @@ protected:
 	std::unique_ptr<CGameHud> m_upHud;
 
 	std::vector<CDamageableObject*> m_vEnemies;
+
+	ComPtr<ID3D12Resource>			m_cpShadowMapBuffer;
+	ComPtr<ID3D12DescriptorHeap>	m_cpDSVDescHeap;
+	DescHeapInfo					m_shadowMapInfo;
 
 private:
 	enum class EStageState { Playing, Victory, Defeat, Finished };

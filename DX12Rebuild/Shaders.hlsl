@@ -30,13 +30,20 @@ cbuffer cbSceneInfo : register(b2)
     float   fElapsedTime;
 }
 
+cbuffer cbShadowInfo : register(b3)
+{
+    matrix gmtxLightViewProj;
+}
+
 Texture2D baseTex : register(t0);
 Texture2D normalMap : register(t1);
 Texture2D maskTex : register(t2);
 Texture2DArray grassTexArray : register(t3);
+Texture2D shadowMap : register(t4);
 
 SamplerState sampleWrap : register(s0);
 SamplerState sampleClamp : register(s1);
+SamplerComparisonState sampleShadowMap : register(s2);
 
 float srand(float seed)
 {
@@ -124,6 +131,11 @@ VS_PARTICLE VSParticle(VS_PARTICLE input)
     return input;
 }
 
+float4 VSShadow(VS_INPUT input) : SV_Position
+{
+    input.pos = mul(mul(float4(input.pos, 1.0f), gmtxWorld), gmtxLightViewProj);
+    return input.pos;
+}
 
 ////////////////////////////////////////////////////////////////////////////////////
 
@@ -339,10 +351,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     
     //Diffuse
     //임시 방향광
-    float3 lightNormal;
-    lightNormal.x = -600.0f;
-    lightNormal.y = 100.0f;
-    lightNormal.z = -1000.0f;
+    float3 lightNormal = float3(-0.4f, -0.7f, -0.5f);
     lightNormal = normalize(lightNormal - worldPos);
     
     float3 diffuse = saturate(dot(normal, lightNormal))
@@ -365,8 +374,21 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
                     * albedoColor.rgb
                     * 0.4f; // 감쇠
     }
-
-    return float4(ambient + diffuse + specular + f4EmissiveColor.rgb, albedoColor.a);
+    
+    //Shadow Mapping
+    //광원 좌표계
+    float4 lightSpacePos = mul(float4(worldPos, 1.0f), gmtxLightViewProj);
+    //원근 투영 나누기
+    float3 proj = lightSpacePos.xyz / lightSpacePos.w;
+    //텍스쳐 좌표계로 변환
+    float2 shadowUV = float2(proj.x * 0.5f + 0.5f, -proj.y * 0.5f + 0.5f);
+    float3 shadowFactor = 1.0f;
+    if (proj.z <= 1.0f)
+    {
+        shadowFactor = shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z).xyz;
+    }
+    
+    return float4(ambient + (diffuse + specular) * shadowFactor + f4EmissiveColor.rgb, albedoColor.a);
 }
 
 float4 PSMain(VS_OUTPUT input) : SV_Target

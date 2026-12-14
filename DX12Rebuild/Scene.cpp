@@ -280,6 +280,72 @@ HRESULT CGameScene::BuildObjects(const GraphicsResources& graphics)
 	return S_OK;
 }
 
+HRESULT CGameScene::CreateShadowMapBuffer(const GraphicsResources& graphics)
+{
+	D3D12_RESOURCE_DESC resDesc{};
+	resDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+	resDesc.Alignment = 0;
+	resDesc.Width = config::stage::ShadowMapSize;
+	resDesc.Height = config::stage::ShadowMapSize;
+	resDesc.DepthOrArraySize = 1;
+	resDesc.MipLevels = 1;
+	//DSV와 SRV로 같이 쓰기 위해 이렇게 지정함
+	resDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
+	resDesc.SampleDesc.Count = 1;
+	resDesc.SampleDesc.Quality = 0;
+	resDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+	resDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+
+	D3D12_CLEAR_VALUE clearValue{};
+	clearValue.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	clearValue.DepthStencil.Depth = 1.0f;
+	
+	HRESULT hr = CreateBufferResource(
+		graphics.device,
+		graphics.commandList,
+		m_cpShadowMapBuffer,
+		nullptr,
+		0,
+		D3D12_HEAP_TYPE_DEFAULT,
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+		nullptr,
+		&resDesc,
+		&clearValue
+	);
+	if (FAILED(hr)) { OutputDebugString(L"CGameScene::CreateShadowMapBuffer() CreateBufferResource Failed.\n"); return hr; }
+
+	//DSV Decriptor Heap
+	D3D12_DESCRIPTOR_HEAP_DESC descHeapDesc;
+	descHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+	descHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+	descHeapDesc.NodeMask = 0;
+	descHeapDesc.NumDescriptors = 1;
+
+	hr = graphics.device->CreateDescriptorHeap(&descHeapDesc, IID_PPV_ARGS(m_cpDSVDescHeap.GetAddressOf()));
+	if (FAILED(hr)) { OutputDebugString(L"CGameScene::CreateShadowMapBuffer() DSVDescHeap Creation Failed\n"); return hr; }
+
+	D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
+	dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+	graphics.device->CreateDepthStencilView(
+		m_cpShadowMapBuffer.Get(),
+		&dsvDesc,
+		m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart()
+	);
+
+	//SRV Descriptor Heap
+	hr = graphics.descriptors.AllocateHeapSlot(m_shadowMapInfo);
+	if (FAILED(hr)) { OutputDebugString(L"CGameScene::CreateShadowMapBuffer() Allocate SRV heap slot Failed\n"); return hr; }
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	srvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	srvDesc.Texture2D.MipLevels = 1;
+	graphics.device->CreateShaderResourceView(m_cpShadowMapBuffer.Get(), &srvDesc, m_shadowMapInfo.cpuHandle);
+
+	return S_OK;
+}
+
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
 void CGameScene::SetPlayer(CVehicleObject* player)
@@ -369,6 +435,17 @@ void CGameScene::ReleaseObjects()
 	CScene::ReleaseObjects();
 	m_models.clear();
 	m_upBoxMesh.reset();
+}
+
+void CGameScene::DrawShadowPass(CFrameConstants& constants)
+{
+	// setgraphicsrootsignature
+	// lightviewproj 바인딩
+	// 쉐도우 맵 전이(PIXEL_SHADER_RESOURCE -> DEPTH_WRITE)
+	// 뷰포트, 시저와 DSV 세팅(OMSetRenderTargets)
+	// ERenderState::Shadow PSO 고정
+	// 3D 오브젝트들만 Draw 호출
+	// 쉐도우 맵 전이(DEPTH_WRITE -> PIXEL_SHADER_RESOURCE)
 }
 
 void CGameScene::DrawScene(CFrameConstants& constants)

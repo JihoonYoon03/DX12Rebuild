@@ -16,7 +16,6 @@ std::mt19937 dre{ rd() };
 CGameFramework::CGameFramework()
 {
 	m_nRTVDescIncrementSize = 0;
-	m_nDSVDescIncrementSize = 0;
 
 	m_hdFenceEvent = NULL;
 	//for (int i = 0; i < m_nSwapChainBuffers; ++i) m_nFenceValues[i] = 0;
@@ -150,14 +149,11 @@ HRESULT CGameFramework::CreateRTVDSVDescHeaps()
 
 	m_nRTVDescIncrementSize = m_cpDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
-
 	descHeapDesc.NumDescriptors = 1;
 	descHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
 
 	hr = m_cpDevice->CreateDescriptorHeap(&descHeapDesc, IID_PPV_ARGS(m_cpDSVDescHeap.GetAddressOf()));
 	if (FAILED(hr)) { OutputDebugString(L"DSVDescHeapCreationFailed\n");  return hr; }
-
-	m_nDSVDescIncrementSize = m_cpDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 
 	return S_OK;
 }
@@ -365,7 +361,7 @@ HRESULT CGameFramework::BuildObjects()
 
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
-	m_upCurrentScene = m_spMainMenuScene;
+	m_wpCurrentScene = m_spMainMenuScene;
 	//-----------------------------------
 
 	return S_OK;
@@ -373,7 +369,7 @@ HRESULT CGameFramework::BuildObjects()
 
 void CGameFramework::ReleaseUploadBuffers()
 {
-	//m_upCurrentScene->ReleaseObjectsUploadBuffer();
+	//m_wpCurrentScene->ReleaseObjectsUploadBuffer();
 	m_spTankScene->ReleaseUploadBuffers();
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
@@ -386,7 +382,7 @@ void CGameFramework::ReleaseUploadBuffers()
 void CGameFramework::ReleaseObjects()
 {
 	m_frameConstants.Release();
-	m_upCurrentScene.reset();
+	m_wpCurrentScene.reset();
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
 	m_spTankScene.reset();
@@ -416,14 +412,14 @@ void CGameFramework::ProcessInput()
 	{
 		m_bF1KeyUp = false;
 	}
-	if (const std::shared_ptr<CScene> scene = m_upCurrentScene.lock()) scene->ProcessInput(keys, m_timer.GetTimeElapsed());
+	if (const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock()) scene->ProcessInput(keys, m_timer.GetTimeElapsed());
 }
 
 //-----------------------------------
 //[아래 코드는 AI로 구현됨]
 void CGameFramework::AnimateObjects()
 {
-	if (const std::shared_ptr<CScene> scene = m_upCurrentScene.lock())
+	if (const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock())
 	{
 		scene->Update(m_timer.GetTimeElapsed());
 		scene->CheckStageTransition(*this);
@@ -441,11 +437,23 @@ void CGameFramework::FrameAdvance()
 
 	AnimateObjects();
 
+	//명령 할당자와 리스트 리셋
 	HRESULT hr = m_cpCommandAllocator->Reset();
 	if (FAILED(hr)) { OutputDebugString(L"CommandAllocatorResetFailed\n"); return; }
 	hr = m_cpCommandList->Reset(m_cpCommandAllocator.Get(), nullptr);
 	if (FAILED(hr)) { OutputDebugString(L"CommandListResetFailed\n"); return; }
 
+	//SRV Desc Heap 설정(모든 텍스쳐 통합), 상수 버퍼 순번 초기화
+	m_cpCommandList->SetDescriptorHeaps(1, m_upDescHeapAllocator->GetDescriptorHeap());
+	m_frameConstants.BeginFrame();
+
+	//===================================================================
+	//PASS 1 :: Shadow
+	m_wpCurrentScene.lock()->DrawShadowPass(m_frameConstants);
+
+	//===================================================================
+	//PASS 2 :: Scene
+	//메인 렌더 타겟과 뷰포트 복구
 	m_cpCommandList->RSSetViewports(1, &m_viewport);
 	m_cpCommandList->RSSetScissorRects(1, &m_scissorRect);
 
@@ -469,16 +477,12 @@ void CGameFramework::FrameAdvance()
 		D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
 		1.0f, 0, 0, NULL);
 
-	//기존 씬 렌더링
-	//SRV Desc Heap 설정(모든 텍스쳐 통합)
-	m_cpCommandList->SetDescriptorHeaps(1, m_upDescHeapAllocator->GetDescriptorHeap());
-
-	//Scene Render Here
-	m_frameConstants.BeginFrame();
-	if (const std::shared_ptr<CScene> scene = m_upCurrentScene.lock())
+	if (const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock())
 		scene->DrawScene(m_frameConstants);
 
-	//Compute 패스 준비
+	//===================================================================
+	//PASS(Compute) :: Post Process
+	// Compute
 	//씬 텍스쳐를 논 픽셀쉐이더 리소스로 전환
 	//후처리 텍스쳐를 카피 소스에서 무순서 접근으로 전환(후처리 진행을 위해)
 	D3D12_RESOURCE_BARRIER csBarriers[2] =
@@ -615,7 +619,7 @@ HRESULT CGameFramework::ResizeBackBuffers(WPARAM wParam)
 			if (FAILED(hr)) return hr;
 		}
 
-		m_upCurrentScene.lock()->WindowResized(m_nClientW, m_nClientH);
+		m_wpCurrentScene.lock()->WindowResized(m_nClientW, m_nClientH);
 		//-----------------------------------
 		//[아래 코드는 AI로 구현됨]
 		ResizeUi();
@@ -666,7 +670,7 @@ LRESULT CGameFramework::OnProcessingWindowMessage(HWND hWnd, UINT nMessageID, WP
 //[아래 코드는 AI로 구현됨]
 void CGameFramework::OpenStageSelect()
 {
-	m_upCurrentScene = m_spStageSelectScene;
+	m_wpCurrentScene = m_spStageSelectScene;
 }
 //-----------------------------------
 
@@ -674,7 +678,7 @@ void CGameFramework::OpenStageSelect()
 //[아래 코드는 AI로 구현됨]
 void CGameFramework::OpenTutorial()
 {
-	m_upCurrentScene = m_spTutorialScene;
+	m_wpCurrentScene = m_spTutorialScene;
 }
 //-----------------------------------
 
@@ -693,7 +697,7 @@ void CGameFramework::EnterStage(EGameStage stage)
 	const std::shared_ptr<CGameScene>& spScene = stage == EGameStage::TankBattle ? m_spTankScene : m_spHelicopterScene;
 	spScene->WindowResized(m_nClientW, m_nClientH);
 	spScene->BeginStage(stage);
-	m_upCurrentScene = spScene;
+	m_wpCurrentScene = spScene;
 }
 //-----------------------------------
 
@@ -710,7 +714,7 @@ void CGameFramework::ResizeUi()
 //[아래 코드는 AI로 구현됨]
 void CGameFramework::ProcessSceneMessage(HWND hWnd, UINT message, WPARAM key, LPARAM data)
 {
-	const std::shared_ptr<CScene> scene = m_upCurrentScene.lock();
+	const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock();
 	if (!scene || hWnd != m_hWnd) return;
 	if (message == WM_KEYDOWN && (static_cast<ULONG_PTR>(data) & (1u << 30)) == 0)
 		scene->KeyPressed(key, *this);

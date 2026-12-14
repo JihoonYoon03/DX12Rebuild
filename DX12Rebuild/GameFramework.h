@@ -101,7 +101,6 @@ private:
 	//DepthStencil
 	ComPtr<ID3D12Resource>				m_cpDepthStencilBuffer;
 	ComPtr<ID3D12DescriptorHeap>		m_cpDSVDescHeap;
-	UINT								m_nDSVDescIncrementSize;
 
 	//CommandQueue/Allocator/List
 	ComPtr<ID3D12CommandQueue>			m_cpCommandQueue;
@@ -123,7 +122,7 @@ private:
 	std::unique_ptr<CDescHeapAllocator>	m_upDescHeapAllocator;
 
 	//Scene
-	std::weak_ptr<CScene>				m_upCurrentScene;
+	std::weak_ptr<CScene>				m_wpCurrentScene;
 	std::shared_ptr<CGameScene>			m_spTankScene;
 
 	//-----------------------------------

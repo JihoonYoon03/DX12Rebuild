@@ -119,7 +119,7 @@ CGraphicsShader::~CGraphicsShader()
 
 HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevice)
 {
-	D3D12_ROOT_PARAMETER rootParams[7];
+	D3D12_ROOT_PARAMETER rootParams[9];
 
 	//b0: World, WorldInv
 	D3D12_DESCRIPTOR_RANGE ObjectDescRange;
@@ -160,6 +160,19 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	rootParams[2].DescriptorTable.pDescriptorRanges = &SceneDescRange;
 	rootParams[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
+	//b3: LightViewProj
+	D3D12_DESCRIPTOR_RANGE LightDescRange;
+	LightDescRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
+	LightDescRange.NumDescriptors = 1;
+	LightDescRange.BaseShaderRegister = 3;
+	LightDescRange.RegisterSpace = 0;
+	LightDescRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+	rootParams[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[3].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[3].DescriptorTable.pDescriptorRanges = &LightDescRange;
+	rootParams[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
 	//텍스쳐용. 단순화 필요
 	D3D12_DESCRIPTOR_RANGE descRange;
 	descRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -168,10 +181,10 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	descRange.RegisterSpace = 0;
 	descRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-	rootParams[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-	rootParams[3].DescriptorTable.NumDescriptorRanges = 1;
-	rootParams[3].DescriptorTable.pDescriptorRanges = &descRange;
-	rootParams[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParams[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[4].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[4].DescriptorTable.pDescriptorRanges = &descRange;
+	rootParams[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
 	//노멀맵용
 	D3D12_DESCRIPTOR_RANGE descRange2;
@@ -181,10 +194,10 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	descRange2.RegisterSpace = 0;
 	descRange2.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-	rootParams[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-	rootParams[4].DescriptorTable.NumDescriptorRanges = 1;
-	rootParams[4].DescriptorTable.pDescriptorRanges = &descRange2;
-	rootParams[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParams[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[5].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[5].DescriptorTable.pDescriptorRanges = &descRange2;
+	rootParams[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
 	//마스크용
 	D3D12_DESCRIPTOR_RANGE descRange3;
@@ -194,10 +207,10 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	descRange3.RegisterSpace = 0;
 	descRange3.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-	rootParams[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-	rootParams[5].DescriptorTable.NumDescriptorRanges = 1;
-	rootParams[5].DescriptorTable.pDescriptorRanges = &descRange3;
-	rootParams[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParams[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[6].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[6].DescriptorTable.pDescriptorRanges = &descRange3;
+	rootParams[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
 	//빌보드 부쉬용
 	D3D12_DESCRIPTOR_RANGE descRange4;
@@ -207,14 +220,27 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	descRange4.RegisterSpace = 0;
 	descRange4.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-	rootParams[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-	rootParams[6].DescriptorTable.NumDescriptorRanges = 1;
-	rootParams[6].DescriptorTable.pDescriptorRanges = &descRange4;
-	rootParams[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParams[7].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[7].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[7].DescriptorTable.pDescriptorRanges = &descRange4;
+	rootParams[7].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+	//쉐도우 맵용
+	D3D12_DESCRIPTOR_RANGE descRange5;
+	descRange4.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	descRange4.NumDescriptors = 1;
+	descRange4.BaseShaderRegister = 4;
+	descRange4.RegisterSpace = 0;
+	descRange4.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+	rootParams[8].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[8].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[8].DescriptorTable.pDescriptorRanges = &descRange5;
+	rootParams[8].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
 	//Static Sampler
-	D3D12_STATIC_SAMPLER_DESC samplerDesc[2];
-	::ZeroMemory(samplerDesc, sizeof(D3D12_STATIC_SAMPLER_DESC) * 2);
+	D3D12_STATIC_SAMPLER_DESC samplerDesc[3];
+	::ZeroMemory(samplerDesc, sizeof(D3D12_STATIC_SAMPLER_DESC) * 3);
 	samplerDesc[0].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
 	samplerDesc[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
 	samplerDesc[0].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
@@ -235,11 +261,21 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	samplerDesc[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
 	samplerDesc[1].ShaderRegister = 1;
 
+	//쉐도우맵용 샘플러
+	samplerDesc[2] = samplerDesc[0];
+	samplerDesc[2].AddressU = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+	samplerDesc[2].AddressV = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+	samplerDesc[2].AddressW = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+	samplerDesc[2].ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+	samplerDesc[2].Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+	//범위 밖은 1.0 -> 그림자 안 나오게
+	samplerDesc[2].BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE;
+
 	D3D12_ROOT_SIGNATURE_DESC rootSigDesc;
 	::ZeroMemory(&rootSigDesc, sizeof(D3D12_ROOT_SIGNATURE_DESC));
-	rootSigDesc.NumParameters = 7;
+	rootSigDesc.NumParameters = 9;
 	rootSigDesc.pParameters = rootParams;
-	rootSigDesc.NumStaticSamplers = 2;
+	rootSigDesc.NumStaticSamplers = 3;
 	rootSigDesc.pStaticSamplers = samplerDesc;
 	rootSigDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT |
 						D3D12_ROOT_SIGNATURE_FLAG_ALLOW_STREAM_OUTPUT;
@@ -503,6 +539,19 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	hr = cpDevice->CreateGraphicsPipelineState(&particleRenderPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::ParticleRender].ReleaseAndGetAddressOf()));
 	if (FAILED(hr)) { OutputDebugString(L"ParticleRender PSO Creation Failed\n"); return hr; }
+
+	//Shadow PSO
+	auto shadowPsoDesc = CreateGraphicsPipelineState(inputElemDesc);
+	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSShadow", "vs_5_0");
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSShadow\n"); return hr; }
+	
+	shadowPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
+	shadowPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
+	shadowPsoDesc.PS = { nullptr, 0 };
+	shadowPsoDesc.NumRenderTargets = 0;
+	shadowPsoDesc.RTVFormats[0] = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	shadowPsoDesc.RasterizerState.DepthBias = 10000;
+	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = 1.5f;
 
 	return S_OK;
 }

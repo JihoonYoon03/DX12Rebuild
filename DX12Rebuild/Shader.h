@@ -16,6 +16,7 @@ enum class ERenderState
 	Billboard,
 	ParticleSO,
 	ParticleRender,
+	Shadow,
 	NumStates //상태 종류 카운트
 };
 
