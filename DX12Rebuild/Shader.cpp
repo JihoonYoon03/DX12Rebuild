@@ -227,11 +227,11 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 
 	//½¦µµ¿ì ¸Ê¿ë
 	D3D12_DESCRIPTOR_RANGE descRange5;
-	descRange4.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-	descRange4.NumDescriptors = 1;
-	descRange4.BaseShaderRegister = 4;
-	descRange4.RegisterSpace = 0;
-	descRange4.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+	descRange5.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	descRange5.NumDescriptors = 1;
+	descRange5.BaseShaderRegister = 4;
+	descRange5.RegisterSpace = 0;
+	descRange5.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
 	rootParams[8].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
 	rootParams[8].DescriptorTable.NumDescriptorRanges = 1;
@@ -263,6 +263,7 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 
 	//½¦µµ¿ì¸Ê¿ë »ùÇÃ·¯
 	samplerDesc[2] = samplerDesc[0];
+	samplerDesc[2].ShaderRegister = 2;
 	samplerDesc[2].AddressU = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
 	samplerDesc[2].AddressV = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
 	samplerDesc[2].AddressW = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
@@ -542,6 +543,8 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 
 	//Shadow PSO
 	auto shadowPsoDesc = CreateGraphicsPipelineState(inputElemDesc);
+	shadowPsoDesc.pRootSignature = m_cpRootSignature.Get();
+
 	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSShadow", "vs_5_0");
 	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSShadow\n"); return hr; }
 	
@@ -549,9 +552,12 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	shadowPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
 	shadowPsoDesc.PS = { nullptr, 0 };
 	shadowPsoDesc.NumRenderTargets = 0;
-	shadowPsoDesc.RTVFormats[0] = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	shadowPsoDesc.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
 	shadowPsoDesc.RasterizerState.DepthBias = 10000;
 	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = 1.5f;
+	hr = cpDevice->CreateGraphicsPipelineState(&shadowPsoDesc,
+		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Shadow].ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) { OutputDebugString(L"ParticleRender PSO Creation Failed\n"); return hr; }
 
 	return S_OK;
 }

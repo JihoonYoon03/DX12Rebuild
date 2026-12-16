@@ -449,7 +449,8 @@ void CGameFramework::FrameAdvance()
 
 	//===================================================================
 	//PASS 1 :: Shadow
-	m_wpCurrentScene.lock()->DrawShadowPass(m_frameConstants);
+	if (std::shared_ptr<CScene> scene = m_wpCurrentScene.lock())
+		scene->DrawShadowPass(m_frameConstants);
 
 	//===================================================================
 	//PASS 2 :: Scene
@@ -477,7 +478,7 @@ void CGameFramework::FrameAdvance()
 		D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
 		1.0f, 0, 0, NULL);
 
-	if (const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock())
+	if (std::shared_ptr<CScene> scene = m_wpCurrentScene.lock())
 		scene->DrawScene(m_frameConstants);
 
 	//===================================================================

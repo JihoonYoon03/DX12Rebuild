@@ -277,6 +277,9 @@ HRESULT CGameScene::BuildObjects(const GraphicsResources& graphics)
 	m_spParticleSystem = std::make_shared<CParticleSystem>(m_spShader);
 	m_spParticleSystem->Init(graphics);
 
+	//¼¨µµ¿ì ¸Ê ¹öÆÛ »ý¼º
+	CreateShadowMapBuffer(graphics);
+
 	return S_OK;
 }
 
@@ -435,6 +438,7 @@ void CGameScene::ReleaseObjects()
 	CScene::ReleaseObjects();
 	m_models.clear();
 	m_upBoxMesh.reset();
+	m_cpShadowMapBuffer.Reset();
 }
 
 void CGameScene::DrawShadowPass(CFrameConstants& constants)

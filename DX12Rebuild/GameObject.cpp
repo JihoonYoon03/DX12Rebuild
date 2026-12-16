@@ -354,10 +354,10 @@ void CTerrainObject::DrawObject(CFrameConstants& constants)
 
 	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
 	if (m_upTerrainTex)
-		cpCommandList->SetGraphicsRootDescriptorTable(3, m_upTerrainTex->getGPUDescHandle());
+		cpCommandList->SetGraphicsRootDescriptorTable(4, m_upTerrainTex->getGPUDescHandle());
 
 	if (m_upNormalMap)
-		cpCommandList->SetGraphicsRootDescriptorTable(4, m_upNormalMap->getGPUDescHandle());
+		cpCommandList->SetGraphicsRootDescriptorTable(5, m_upNormalMap->getGPUDescHandle());
 
 	m_upTerrain->DrawMesh(cpCommandList);
 }
@@ -372,7 +372,7 @@ void CTerrainObject::DrawGrasses(CFrameConstants& constants)
 		auto& cpCommandList = constants.GetCommandList();
 
 		if (m_upGrassTexArray)
-			cpCommandList->SetGraphicsRootDescriptorTable(6, m_upGrassTexArray->getGPUDescHandle());
+			cpCommandList->SetGraphicsRootDescriptorTable(7, m_upGrassTexArray->getGPUDescHandle());
 		cpCommandList->IASetVertexBuffers(0, 1, &m_PlantsBufferView);
 		cpCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_POINTLIST);
 		cpCommandList->DrawInstanced(1, m_nPlantsCreated, 0, 0);
@@ -485,7 +485,7 @@ void CSkyboxObject::DrawObject(CFrameConstants& constants)
 	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
 	for (size_t i = 0; i < m_vPlane.size(); ++i)
 	{
-		cpCommandList->SetGraphicsRootDescriptorTable(3, m_vSkyTextures[i]->getGPUDescHandle());
+		cpCommandList->SetGraphicsRootDescriptorTable(4, m_vSkyTextures[i]->getGPUDescHandle());
 		m_vPlane[i]->DrawMesh(cpCommandList);
 	}
 }
@@ -1160,7 +1160,7 @@ void CUI::DrawObject(CFrameConstants& constants)
 
 	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
 	if (m_spUITexture)
-		cpCommandList->SetGraphicsRootDescriptorTable(3, m_spUITexture->getGPUDescHandle());
+		cpCommandList->SetGraphicsRootDescriptorTable(4, m_spUITexture->getGPUDescHandle());
 
 	m_mesh.DrawMesh(cpCommandList);
 }
@@ -1235,7 +1235,7 @@ void CMaskedUI::DrawObject(CFrameConstants& constants)
 {
 	const ComPtr<ID3D12GraphicsCommandList>& cpCommandList = constants.GetCommandList();
 	if (!HasTexture() || !m_spMaskTexture) return;
-	cpCommandList->SetGraphicsRootDescriptorTable(5, m_spMaskTexture->getGPUDescHandle());
+	cpCommandList->SetGraphicsRootDescriptorTable(6, m_spMaskTexture->getGPUDescHandle());
 	CUI::DrawObject(constants);
 }
 //-----------------------------------

@@ -133,8 +133,8 @@ VS_PARTICLE VSParticle(VS_PARTICLE input)
 
 float4 VSShadow(VS_INPUT input) : SV_Position
 {
-    input.pos = mul(mul(float4(input.pos, 1.0f), gmtxWorld), gmtxLightViewProj);
-    return input.pos;
+    float4 pos = mul(mul(float4(input.pos, 1.0f), gmtxWorld), gmtxLightViewProj);
+    return pos;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -352,7 +352,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     //Diffuse
     //임시 방향광
     float3 lightNormal = float3(-0.4f, -0.7f, -0.5f);
-    lightNormal = normalize(lightNormal - worldPos);
+    lightNormal = normalize(lightNormal);
     
     float3 diffuse = saturate(dot(normal, lightNormal))
                         * lightColor
@@ -380,13 +380,14 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     float4 lightSpacePos = mul(float4(worldPos, 1.0f), gmtxLightViewProj);
     //원근 투영 나누기
     float3 proj = lightSpacePos.xyz / lightSpacePos.w;
+    clamp(proj.z, 0.0f, 1.0f);
+    
     //텍스쳐 좌표계로 변환
     float2 shadowUV = float2(proj.x * 0.5f + 0.5f, -proj.y * 0.5f + 0.5f);
-    float3 shadowFactor = 1.0f;
-    if (proj.z <= 1.0f)
-    {
-        shadowFactor = shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z).xyz;
-    }
+    clamp(shadowUV, float2(0, 0), float2(1, 1));
+    
+    float shadowFactor = 1.0f;
+    shadowFactor = shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z);
     
     return float4(ambient + (diffuse + specular) * shadowFactor + f4EmissiveColor.rgb, albedoColor.a);
 }
