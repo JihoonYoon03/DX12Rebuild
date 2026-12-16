@@ -542,22 +542,25 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	if (FAILED(hr)) { OutputDebugString(L"ParticleRender PSO Creation Failed\n"); return hr; }
 
 	//Shadow PSO
-	auto shadowPsoDesc = CreateGraphicsPipelineState(inputElemDesc);
+	std::copy(std::begin(inputElemDesc), std::end(inputElemDesc), m_shadowInputElem);
+	auto& shadowPsoDesc = m_shadowPSO;
+	shadowPsoDesc = CreateGraphicsPipelineState(m_shadowInputElem);
 	shadowPsoDesc.pRootSignature = m_cpRootSignature.Get();
 
-	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSShadow", "vs_5_0");
+	hr = CompileShaderFromFile(m_cpShadowVS, L"Shaders.hlsl", "VSShadow", "vs_5_0");
 	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSShadow\n"); return hr; }
 	
-	shadowPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
-	shadowPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
+	shadowPsoDesc.VS.pShaderBytecode = m_cpShadowVS->GetBufferPointer();
+	shadowPsoDesc.VS.BytecodeLength = m_cpShadowVS->GetBufferSize();
 	shadowPsoDesc.PS = { nullptr, 0 };
 	shadowPsoDesc.NumRenderTargets = 0;
 	shadowPsoDesc.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
-	shadowPsoDesc.RasterizerState.DepthBias = 10000;
-	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = 1.5f;
+	shadowPsoDesc.RasterizerState.DepthBias = config::stage::ShadowMapBias;
+	shadowPsoDesc.RasterizerState.DepthBiasClamp = 0.05f;
+	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = config::stage::ShadowMapSlopedScaledDepthBias;
 	hr = cpDevice->CreateGraphicsPipelineState(&shadowPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Shadow].ReleaseAndGetAddressOf()));
-	if (FAILED(hr)) { OutputDebugString(L"ParticleRender PSO Creation Failed\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"shadow PSO Creation Failed\n"); return hr; }
 
 	return S_OK;
 }
@@ -579,6 +582,12 @@ HRESULT CGraphicsShader::AddPipelineState(const ComPtr<ID3D12Device>& cpDevice, 
 	}
 
 	return S_OK;
+}
+
+void CGraphicsShader::SetShadowPSOBias(INT bias, float slopeScaledDepthBias)
+{
+	m_shadowPSO.RasterizerState.DepthBias = bias;
+	m_shadowPSO.RasterizerState.SlopeScaledDepthBias = slopeScaledDepthBias;
 }
 
 void CGraphicsShader::SetGraphicsRootSignature(const ComPtr<ID3D12GraphicsCommandList>& cpCommandList)

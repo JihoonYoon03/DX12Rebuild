@@ -43,6 +43,8 @@ public:
 	virtual void ReleaseUploadBuffer() {}
 	//-----------------------------------
 
+	virtual bool CastsShadow() const { return true; }
+
 protected:
 	Transform	m_Transform;
 
@@ -155,6 +157,8 @@ public:
 	//[아래 코드는 AI로 구현됨]
 	ERenderState GetRenderState() const override;
 	//-----------------------------------
+
+	virtual bool CastsShadow() const override { return false; }
 
 private:
 	std::vector<std::unique_ptr<CMesh>> m_vPlane;
@@ -505,6 +509,7 @@ public:
 	virtual bool OnClick(CGameFramework&) { return false; }
 	//-----------------------------------
 
+	virtual bool CastsShadow() const override { return false; }
 private:
 	//-----------------------------------
 	//[아래 코드는 AI로 구현됨]
@@ -549,6 +554,7 @@ public:
 
 	void SetMaskTexture(std::shared_ptr<CTexture>& maskTexture) { m_spMaskTexture = maskTexture; }
 
+	virtual bool CastsShadow() const override { return false; }
 private:
 	std::shared_ptr<CTexture>	m_spMaskTexture;
 

@@ -68,7 +68,7 @@ HRESULT CreateBufferResource(
 		D3D12_HEAP_FLAG_NONE,
 		&resDesc,
 		initialState,
-		nullptr,
+		clearValue,
 		IID_PPV_ARGS(buffer.ReleaseAndGetAddressOf())
 	);
 	if (FAILED(hr)) { OutputDebugString(L"CreateCommittedResource(): CreateCommittedResource() Failed\n"); return hr; }

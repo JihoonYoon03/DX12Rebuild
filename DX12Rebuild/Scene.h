@@ -76,6 +76,8 @@ public:
 	virtual void DrawShadowPass(CFrameConstants& constants) {}
 	virtual void DrawScene(CFrameConstants& constants);
 
+	virtual void ResetShadowPSO(const ComPtr<ID3D12Device>& cpDevice, INT bias, float slopeScaledDepthBias) {}
+
 protected:
 	virtual void DrawParticles(CFrameConstants& constants) {}
 
@@ -107,6 +109,7 @@ public:
 
 	void DrawShadowPass(CFrameConstants& constants) override;
 	void DrawScene(CFrameConstants& constants) override;
+	virtual void ResetShadowPSO(const ComPtr<ID3D12Device>& cpDevice, INT bias, float slopeScaledDepthBias) override;
 
 	void ProcessInput(UCHAR* keys, float dt) override;
 	//-----------------------------------

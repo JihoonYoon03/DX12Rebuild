@@ -23,11 +23,11 @@ cbuffer cbMaterial : register(b1)
 //드로우 콜 한 번동안은 유지되는 데이터
 cbuffer cbSceneInfo : register(b2)
 {
-    matrix  gmtxView;
-    matrix  gmtxProjection;
-    matrix  gmtxViewSky;
-    float3  gf3CameraPos;
-    float   fElapsedTime;
+    matrix gmtxView;
+    matrix gmtxProjection;
+    matrix gmtxViewSky;
+    float3 gf3CameraPos;
+    float fElapsedTime;
 }
 
 cbuffer cbShadowInfo : register(b3)
@@ -104,7 +104,7 @@ struct VS_OUTPUT_BILLBOARD
 {
     float4 pos : POSITION;
     float2 size : SIZE;
-    uint   index : PRIMITIVEID;
+    uint index : PRIMITIVEID;
 };
 
 VS_OUTPUT_BILLBOARD VSBillboard(VS_INPUT_BILLBOARD input, uint instanceID : SV_InstanceID)
@@ -118,12 +118,12 @@ VS_OUTPUT_BILLBOARD VSBillboard(VS_INPUT_BILLBOARD input, uint instanceID : SV_I
 
 struct VS_PARTICLE
 {
-    float3  pos         : POSITION;
-    float3  vel         : VELOCITY;
-    float2  size        : SIZE;
-    float   age         : AGE;
-    float   lifeTime    : LIFETIME;
-    uint    isParticle  : ISPARTICLE;
+    float3 pos : POSITION;
+    float3 vel : VELOCITY;
+    float2 size : SIZE;
+    float age : AGE;
+    float lifeTime : LIFETIME;
+    uint isParticle : ISPARTICLE;
 };
 
 VS_PARTICLE VSParticle(VS_PARTICLE input)
@@ -170,8 +170,8 @@ GS_OUTPUT_BILLBOARD BillboardPosYaw(
         
     //input을 중앙 하단 점으로 생각하고 계산함
     float4 position
-    = float4(input.pos.xyz  + ((right * halfW)  * (trunc(seq / 2) * 2 - 1))
-                            + ((up * H)         * (seq % 2))
+    = float4(input.pos.xyz + ((right * halfW) * (trunc(seq / 2) * 2 - 1))
+                            + ((up * H) * (seq % 2))
             , 1.0f);
     
     //float4 positions[4] =
@@ -221,8 +221,8 @@ GS_OUTPUT_BILLBOARD BillboardPosYawPitch(
         
     //input을 중심점으로 생각하고 계산함
     float4 position
-    = float4(input.pos.xyz  + ((right * halfW)  * (trunc(seq / 2) * 2 - 1))
-                            + ((up * halfH)     * ((seq % 2) * 2 - 1))
+    = float4(input.pos.xyz + ((right * halfW) * (trunc(seq / 2) * 2 - 1))
+                            + ((up * halfH) * ((seq % 2) * 2 - 1))
             , 1.0f);
     
     float2 UV = float2(trunc(seq / 2), (seq + 1) % 2);
@@ -263,10 +263,10 @@ void GSBillboardYawPitch(
 
 struct GS_OUTPUT_PARTICLE
 {
-    float4  pos         : SV_Position;
-    float2  uv          : TEXCOORD;
-    float   age         : AGE;
-    float   lifeTime    : LIFETIME;
+    float4 pos : SV_Position;
+    float2 uv : TEXCOORD;
+    float age : AGE;
+    float lifeTime : LIFETIME;
 };
 
 [maxvertexcount(4)]
@@ -274,7 +274,8 @@ void GSParticle(
     point VS_PARTICLE input[1],
     inout TriangleStream<GS_OUTPUT_PARTICLE> outStream)
 {
-    if (input[0].isParticle == 0) return;
+    if (input[0].isParticle == 0)
+        return;
     
     VS_OUTPUT_BILLBOARD param;
     param.pos = float4(input[0].pos, 1.0f);
@@ -351,20 +352,20 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     
     //Diffuse
     //임시 방향광
-    float3 lightNormal = float3(-0.4f, -0.7f, -0.5f);
-    lightNormal = normalize(lightNormal);
+    float3 lightDir = float3(0.29f, -0.08f, 0.5f);
+    lightDir = normalize(lightDir);
     
-    float3 diffuse = saturate(dot(normal, lightNormal))
+    float3 diffuse = saturate(dot(normal, -lightDir))
                         * lightColor
                         * albedoColor.rgb;
         
     //Specular
-    float3 refNormal = reflect(-lightNormal, normal);
+    float3 refNormal = reflect(lightDir, normal);
     
     float3 specular = float3(0.0f, 0.0f, 0.0f);
     if (fSpecularHighlight > 0.0f)
     {
-        specular =  pow(
+        specular = pow(
                         max(
                             dot(refNormal
                             , normalize(gf3CameraPos - worldPos))
@@ -386,8 +387,22 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     float2 shadowUV = float2(proj.x * 0.5f + 0.5f, -proj.y * 0.5f + 0.5f);
     clamp(shadowUV, float2(0, 0), float2(1, 1));
     
-    float shadowFactor = 1.0f;
-    shadowFactor = shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z);
+    float shadowFactor = 0.0f;
+    float2 texelSize = 1.0f / 2048.0f * 0.5f; //ShadowMapSize. 0.5f->샘플링 시 좀 더 적은 범위 샘플링하도록
+
+    //가우시안 블러 형식으로 인접 비교값 가져와서 섞기
+    //상단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, 1.0f) * texelSize, proj.z) * 1 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(0.0f, 1.0f) * texelSize, proj.z) * 2 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, 1.0f) * texelSize, proj.z) * 1 / 16;
+    //중단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, 0.0f) * texelSize, proj.z) * 2 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z) * 4 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, 0.0f) * texelSize, proj.z) * 2 / 16;
+    //하단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, -1.0f) * texelSize, proj.z) * 1 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(0.0f, -1.0f) * texelSize, proj.z) * 2 / 16;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, -1.0f) * texelSize, proj.z) * 1 / 16;
     
     return float4(ambient + (diffuse + specular) * shadowFactor + f4EmissiveColor.rgb, albedoColor.a);
 }

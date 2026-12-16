@@ -443,13 +443,96 @@ void CGameScene::ReleaseObjects()
 
 void CGameScene::DrawShadowPass(CFrameConstants& constants)
 {
+	auto& cpCommandList = constants.GetCommandList();
+
 	// setgraphicsrootsignature
+	m_spShader->SetGraphicsRootSignature(cpCommandList);
+
+
 	// lightviewproj 바인딩
+	// OrthographicOffCenterLH로 투영 행렬 만들기 때문에, 뷰는 원점을 LookAt으로 두고 만듦.
+	XMFLOAT4X4 lightView =
+		Matrix4x4::LookAtLH(
+			Vector3::Multiply(-config::stage::directionalLightDistance,
+				Vector3::Normalize(XMFLOAT3(0.29f, -0.08f, 0.5f))),
+			XMFLOAT3(0.0f, 0.0f, 0.0f),
+			XMFLOAT3(0.0f, 1.0f, 0.0f)
+		);
+
+	//광원 좌표계 기준, 플레이어 좌표를 텍셀 사이즈에 맞게 내림 진행
+	//-> 직교 투영 행렬 영역이 텍셀 단위에 맞게 조정됨
+	//-> 쉐도우 맵이 텍셀 단위에 맞게 찍힘. 그림자 경계가 떨리는 문제 완화
+	XMFLOAT3 playerPos{ Vector3::TransformCoord(m_pPlayer->GetPosition(), lightView) };
+	playerPos.x = std::floor(playerPos.x / config::stage::texelSizeWorld) * config::stage::texelSizeWorld;
+	playerPos.y = std::floor(playerPos.y / config::stage::texelSizeWorld) * config::stage::texelSizeWorld;
+
+	float halfWH = config::stage::orthographicWH * 0.5f;
+	XMFLOAT4X4 lightProj =
+		Matrix4x4::OrthographicOffCenterLH(
+			playerPos.x - halfWH,
+			playerPos.x + halfWH,
+			playerPos.y - halfWH,
+			playerPos.y + halfWH,
+			1.0f,
+			config::stage::directionalLightDistance * 2.0f
+		);
+	if (!constants.Bind(3, Matrix4x4::Transpose(Matrix4x4::Multiply(lightView, lightProj)))) return;
+
 	// 쉐도우 맵 전이(PIXEL_SHADER_RESOURCE -> DEPTH_WRITE)
+	D3D12_RESOURCE_BARRIER resBarrier =
+		MakeTransitionBarrier(
+			m_cpShadowMapBuffer,
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE
+		);
+	cpCommandList->ResourceBarrier(1, &resBarrier);
+
 	// 뷰포트, 시저와 DSV 세팅(OMSetRenderTargets)
+	D3D12_VIEWPORT viewport;
+	viewport.TopLeftX = 0.0f;
+	viewport.TopLeftY = 0.0f;
+	viewport.Width = config::stage::ShadowMapSize;
+	viewport.Height = config::stage::ShadowMapSize;
+	viewport.MinDepth = 0.0f;
+	viewport.MaxDepth = 1.0f;
+	cpCommandList->RSSetViewports(1, &viewport);
+
+	D3D12_RECT scissorRect;
+	scissorRect.left = 0;
+	scissorRect.top = 0;
+	scissorRect.right = config::stage::ShadowMapSize;
+	scissorRect.bottom = config::stage::ShadowMapSize;
+	cpCommandList->RSSetScissorRects(1, &scissorRect);
+
+	D3D12_CPU_DESCRIPTOR_HANDLE dsvCpuHandle{ 
+		m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart() 
+	};
+	cpCommandList->OMSetRenderTargets(0, nullptr, false, &dsvCpuHandle);
+	cpCommandList->ClearDepthStencilView(
+		dsvCpuHandle,
+		D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+		1.0f, 0, 0, nullptr
+	);
+
 	// ERenderState::Shadow PSO 고정
+	m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::Shadow);
+
 	// 3D 오브젝트들만 Draw 호출
+	for (const std::shared_ptr<CObjectBase>& object : m_vObjects)
+	{
+		if (!object->CastsShadow()) continue;
+		else if (object.get() == m_pLockMarker) continue; // 락온 표시 박스 제외
+
+		object->DrawObject(constants);
+	}
+
 	// 쉐도우 맵 전이(DEPTH_WRITE -> PIXEL_SHADER_RESOURCE)
+	resBarrier = MakeTransitionBarrier(
+		m_cpShadowMapBuffer,
+		D3D12_RESOURCE_STATE_DEPTH_WRITE,
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
+	);
+	cpCommandList->ResourceBarrier(1, &resBarrier);
 }
 
 void CGameScene::DrawScene(CFrameConstants& constants)
@@ -477,6 +560,9 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 	sceneInfo.cameraPos = m_spCamera->GetPosition();
 	sceneInfo.fElapsedTime = m_fDeltaTime;
 
+	//쉐도우맵
+	cpCommandList->SetGraphicsRootDescriptorTable(8, m_shadowMapInfo.gpuHandle);
+
 	//오브젝트
 	if (!constants.Bind(2, sceneInfo)) return;
 	DrawObjects(constants, false);
@@ -496,6 +582,12 @@ void CGameScene::DrawScene(CFrameConstants& constants)
 	if (!constants.Bind(2, hudInfo)) return;
 	DrawObjects(constants, true);
 //-----------------------------------
+}
+
+void CGameScene::ResetShadowPSO(const ComPtr<ID3D12Device>& cpDevice, INT bias, float slopeScaledDepthBias)
+{
+	m_spShader->SetShadowPSOBias(bias, slopeScaledDepthBias);
+	m_spShader->AddPipelineState(cpDevice, ERenderState::Shadow, m_spShader->m_shadowPSO);
 }
 
 void CGameScene::DrawParticles(CFrameConstants& constants)

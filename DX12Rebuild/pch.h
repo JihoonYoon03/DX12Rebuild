@@ -379,7 +379,7 @@ namespace Matrix4x4
 		return(xmmtx4x4Result);
 	}
 	inline XMFLOAT4X4 LookAtLH(const XMFLOAT3& xmf3EyePosition, const XMFLOAT3& xmf3LookAtPosition,
-		XMFLOAT3& xmf3UpDirection)
+		const XMFLOAT3& xmf3UpDirection)
 	{
 		XMFLOAT4X4 xmmtx4x4Result;
 		XMStoreFloat4x4(&xmmtx4x4Result, XMMatrixLookAtLH(XMLoadFloat3(&xmf3EyePosition),
@@ -457,6 +457,11 @@ namespace Matrix4x4
 	inline XMFLOAT4X4 OrthographicLH(float width, float height, float nearZ, float farZ)
 	{
 		return XMMatrixToFloat4x4(XMMatrixOrthographicLH(width, height, nearZ, farZ));
+	}
+
+	inline XMFLOAT4X4 OrthographicOffCenterLH(float viewLeft, float viewRight, float viewBottom, float viewTop, float nearZ, float farZ)
+	{
+		return XMMatrixToFloat4x4(XMMatrixOrthographicOffCenterLH(viewLeft, viewRight, viewBottom, viewTop, nearZ, farZ));
 	}
 }
 

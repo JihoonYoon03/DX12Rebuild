@@ -46,17 +46,22 @@ public:
 		const ERenderState& state,
 		const D3D12_GRAPHICS_PIPELINE_STATE_DESC& pipelineState);
 
+	void SetShadowPSOBias(INT bias, float slopeScaledDepthBias);
+
 	void SetGraphicsRootSignature(
 		const ComPtr<ID3D12GraphicsCommandList>& cpCommandList);
 	void SetGraphicsPipeline(
 		const ComPtr<ID3D12GraphicsCommandList>& cpCommandList,
 		const ERenderState& state);
 
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC m_shadowPSO;
 protected:
 	ComPtr<ID3D12RootSignature>		m_cpRootSignature;
 	//PSO
 	std::unordered_map<ERenderState, ComPtr<ID3D12PipelineState>> m_cpPipelineState;
 
+	ComPtr<ID3DBlob> m_cpShadowVS;
+	D3D12_INPUT_ELEMENT_DESC m_shadowInputElem[4]{};
 };
 
 class CComputeShader {

@@ -412,6 +412,22 @@ void CGameFramework::ProcessInput()
 	{
 		m_bF1KeyUp = false;
 	}
+
+#if _DEBUG
+	bool setShadowPSO = false;
+	if (keys[VK_OEM_PLUS] & 0x80) { config::stage::ShadowMapBias += 10; setShadowPSO = true; OutputDebugString((std::to_wstring(config::stage::ShadowMapBias) + L"\n").c_str()); }
+	if (keys[VK_OEM_MINUS] & 0x80) { config::stage::ShadowMapBias -= 10;  setShadowPSO = true; OutputDebugString((std::to_wstring(config::stage::ShadowMapBias) + L"\n").c_str()); }
+	if (keys[VK_OEM_4] & 0x80) { config::stage::ShadowMapSlopedScaledDepthBias += 0.005f; setShadowPSO = true; OutputDebugString((std::to_wstring(config::stage::ShadowMapSlopedScaledDepthBias) + L"\n").c_str());}
+	if (keys[VK_OEM_6] & 0x80) { config::stage::ShadowMapSlopedScaledDepthBias -= 0.005f; setShadowPSO = true; OutputDebugString((std::to_wstring(config::stage::ShadowMapSlopedScaledDepthBias) + L"\n").c_str());}
+	if (keys[VK_OEM_1] & 0x80) {config::stage::directionalLightDistance += 20.0f; OutputDebugString((std::to_wstring(config::stage::directionalLightDistance) + L"\n").c_str()); }
+	if (keys[VK_OEM_7] & 0x80) { config::stage::directionalLightDistance = (std::max)(50.0f, config::stage::directionalLightDistance - 20.0f); OutputDebugString((std::to_wstring(config::stage::directionalLightDistance) + L"\n").c_str()); }
+	if (setShadowPSO)
+	{
+		auto scene = m_wpCurrentScene.lock();
+		if (scene) scene->ResetShadowPSO(m_cpDevice, config::stage::ShadowMapBias, config::stage::ShadowMapSlopedScaledDepthBias);
+	}
+#endif
+
 	if (const std::shared_ptr<CScene> scene = m_wpCurrentScene.lock()) scene->ProcessInput(keys, m_timer.GetTimeElapsed());
 }
 
