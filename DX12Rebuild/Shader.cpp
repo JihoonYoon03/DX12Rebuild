@@ -558,7 +558,7 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	shadowPsoDesc.RasterizerState.DepthBias = config::stage::ShadowMapBias;
 	shadowPsoDesc.RasterizerState.DepthBiasClamp = 0.05f;
 	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = config::stage::ShadowMapSlopedScaledDepthBias;
-	shadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	//shadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 	hr = cpDevice->CreateGraphicsPipelineState(&shadowPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Shadow].ReleaseAndGetAddressOf()));
 	if (FAILED(hr)) { OutputDebugString(L"Shadow PSO Creation Failed\n"); return hr; }
@@ -585,7 +585,7 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	billboardShadowPsoDesc.RasterizerState.DepthBias = config::stage::ShadowMapBias;
 	billboardShadowPsoDesc.RasterizerState.DepthBiasClamp = 0.05f;
 	billboardShadowPsoDesc.RasterizerState.SlopeScaledDepthBias = config::stage::ShadowMapSlopedScaledDepthBias;
-	billboardShadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	//billboardShadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 	billboardShadowPsoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT;
 	hr = cpDevice->CreateGraphicsPipelineState(&billboardShadowPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::BillboardShadow].ReleaseAndGetAddressOf()));
