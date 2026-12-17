@@ -68,6 +68,8 @@ struct VS_INPUT
 struct VS_OUTPUT
 {
     float4 pos : SV_Position;
+    float4 posNoDivNear : NODIVISION0;
+    float4 posNoDivFar : NODIVISION1;
     float4 color : COLOR;
     float2 uv : TEXCOORD;
     float3 wpos : POSITION;
@@ -77,7 +79,10 @@ struct VS_OUTPUT
 VS_OUTPUT VSMain(VS_INPUT input)
 {
     VS_OUTPUT output;
-    output.pos = mul(mul(mul(float4(input.pos, 1), gmtxWorld), gmtxView), gmtxProjection);
+    float4 wpos = mul(float4(input.pos, 1), gmtxWorld);
+    output.pos = mul(mul(wpos, gmtxView), gmtxProjection);
+    output.posNoDivNear = mul(wpos, gmtxLightViewProjNear);
+    output.posNoDivFar = mul(wpos, gmtxLightViewProjFar);
     output.color = input.color;
     output.uv = input.uv;
     output.wpos = mul(float4(input.pos, 1), gmtxWorld);
@@ -89,7 +94,10 @@ VS_OUTPUT VSMain(VS_INPUT input)
 VS_OUTPUT VSSky(VS_INPUT input)
 {
     VS_OUTPUT output;
-    output.pos = mul(mul(mul(float4(input.pos, 1), gmtxWorld), gmtxViewSky), gmtxProjection);
+    float4 wpos = mul(float4(input.pos, 1), gmtxWorld);
+    output.pos = mul(mul(wpos, gmtxViewSky), gmtxProjection);
+    output.posNoDivNear = 0;
+    output.posNoDivFar = 0;
     output.color = input.color;
     output.uv = input.uv;
     output.wpos = mul(float4(input.pos, 1), gmtxWorld);
@@ -148,6 +156,8 @@ struct GS_OUTPUT_BILLBOARD
 {
     float4 pos : SV_Position;
     float3 wpos : POSITION;
+    float4 posNoDivNear : NODIVISION0;
+    float4 posNoDivFar : NODIVISION1;
     float3 normal : NORMAL;
     float2 uv : TEXCOORD;
     uint index : PRIMITIVEID;
@@ -157,6 +167,8 @@ struct BillboardPosOut
 {
     float4 pos;
     float3 wpos;
+    float4 posNoDivNear;
+    float4 posNoDivFar;
     float3 normal;
     float2 uv;
 };
@@ -205,6 +217,8 @@ GS_OUTPUT_BILLBOARD BillboardPosYaw(
     GS_OUTPUT_BILLBOARD output;
     output.pos = mul(position, mtxViewProj);
     output.wpos = position.xyz;
+    output.posNoDivNear = mul(position, gmtxLightViewProjNear);
+    output.posNoDivFar = mul(position, gmtxLightViewProjFar);
     output.normal = look;
     output.uv = UV;
     output.index = input.index;
@@ -237,6 +251,8 @@ GS_OUTPUT_BILLBOARD BillboardPosYawPitch(
     GS_OUTPUT_BILLBOARD output;
     output.pos = mul(position, mtxViewProj);
     output.wpos = position.xyz;
+    output.posNoDivNear = mul(position, gmtxLightViewProjNear);
+    output.posNoDivFar = mul(position, gmtxLightViewProjFar);
     output.normal = look;
     output.uv = UV;
     output.index = input.index;
@@ -366,7 +382,7 @@ float SampleShadow(float3 shadowUVW, float depth, float3 texelSize)
 }
 
 //텍스쳐 사용 시 albedoColor는 텍스쳐 색상 사용
-float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
+float4 Lighting(float3 worldPos, float4 posNoDivNear, float4 posNoDivFar, float3 normal, float4 albedoColor)
 {
     float3 lightColor = float3(0.96f, 0.9f, 0.85f);
     normal = normalize(normal);
@@ -400,9 +416,8 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     float3 texelSize = 1.0f / shadowMapSize;
     texelSize.z = 1.0f;
     
-    float4 posNear = mul(float4(worldPos, 1.0f), gmtxLightViewProjNear);
     //원근 투영 나누기
-    float3 projNear = posNear.xyz / posNear.w;
+    float3 projNear = posNoDivNear.xyz / posNoDivNear.w;
     //현재 픽셀이 그림자 맵 경계면인지 판단
     float edge = max(abs(projNear.x), abs(projNear.y));
     
@@ -416,8 +431,7 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     }
     else
     {
-        float4 posFar = mul(float4(worldPos, 1.0f), gmtxLightViewProjFar);
-        float3 projFar = posFar.xyz / posFar.w;
+        float3 projFar = posNoDivFar.xyz / posNoDivFar.w;
         float3 farUVW = float3(projFar.x * 0.5f + 0.5f, -projFar.y * 0.5f + 0.5f, 1.0f);
         float farShadow = SampleShadow(farUVW, saturate(projFar.z), texelSize);
         
@@ -441,15 +455,24 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
 
 float4 PSMain(VS_OUTPUT input) : SV_Target
 {
-    return Lighting(input.wpos, input.normal, input.color * f4AlbedoColor);
+    return Lighting(
+        input.wpos,
+        input.posNoDivNear,
+        input.posNoDivFar,
+        input.normal,
+        input.color * f4AlbedoColor
+    );
 }
 
 float4 PSTex(VS_OUTPUT input) : SV_Target
 {
     return Lighting(
         input.wpos,
+        input.posNoDivNear,
+        input.posNoDivFar,
         input.normal,
-        baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
+        baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor
+    );
 }
 
 //Unlit
@@ -481,6 +504,8 @@ float4 PSNormalMap(VS_OUTPUT input) : SV_Target
     //기본 텍스쳐 색상 * 머터리얼 베이스 색상 * 노멀에 따른 빛 받는 양
     return Lighting(
         input.wpos,
+        input.posNoDivNear,
+        input.posNoDivFar,
         normal,
         baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor
     );
@@ -511,7 +536,12 @@ float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
     //채도 죽이기
     float weight = 0.5f;
     float4 colorModified = tex * (1 - weight) + BT601 * weight;
-    return Lighting(input.wpos, input.normal, colorModified);
+    return Lighting(
+        input.wpos,
+        input.posNoDivNear,
+        input.posNoDivFar,
+        input.normal,
+        colorModified);
 }
 
 //쉐도우 맵에 빌보드 오브젝트 기록 시, 투명 부분은 제외하도록 하는 픽셀쉐이더
