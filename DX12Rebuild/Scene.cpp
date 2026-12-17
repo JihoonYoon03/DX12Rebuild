@@ -290,7 +290,7 @@ HRESULT CGameScene::CreateShadowMapBuffer(const GraphicsResources& graphics)
 	resDesc.Alignment = 0;
 	resDesc.Width = config::stage::ShadowMapSize;
 	resDesc.Height = config::stage::ShadowMapSize;
-	resDesc.DepthOrArraySize = 1;
+	resDesc.DepthOrArraySize = 2;
 	resDesc.MipLevels = 1;
 	//DSV와 SRV로 같이 쓰기 위해 이렇게 지정함
 	resDesc.Format = DXGI_FORMAT_R24G8_TYPELESS;
@@ -322,28 +322,42 @@ HRESULT CGameScene::CreateShadowMapBuffer(const GraphicsResources& graphics)
 	descHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
 	descHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 	descHeapDesc.NodeMask = 0;
-	descHeapDesc.NumDescriptors = 1;
+	descHeapDesc.NumDescriptors = 2;
+
+	m_dsvIncrementSize = graphics.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
 
 	hr = graphics.device->CreateDescriptorHeap(&descHeapDesc, IID_PPV_ARGS(m_cpDSVDescHeap.GetAddressOf()));
 	if (FAILED(hr)) { OutputDebugString(L"CGameScene::CreateShadowMapBuffer() DSVDescHeap Creation Failed\n"); return hr; }
 
-	D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
-	dsvDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-	dsvDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-	graphics.device->CreateDepthStencilView(
-		m_cpShadowMapBuffer.Get(),
-		&dsvDesc,
-		m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart()
-	);
+	D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc[2]{};
+	dsvDesc[0].Texture2DArray.FirstArraySlice = 0;
+	dsvDesc[0].Texture2DArray.ArraySize = 1;
+	dsvDesc[0].Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	dsvDesc[0].ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+	dsvDesc[1] = dsvDesc[0];
+	dsvDesc[1].Texture2DArray.FirstArraySlice = 1;
+	dsvDesc[1].Texture2DArray.ArraySize = 1;
+	D3D12_CPU_DESCRIPTOR_HANDLE dsvDescHandle = m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart();
+	for (int i = 0; i < 2; ++i)
+	{
+		graphics.device->CreateDepthStencilView(
+			m_cpShadowMapBuffer.Get(),
+			&dsvDesc[i],
+			dsvDescHandle
+		);
+		dsvDescHandle.ptr += m_dsvIncrementSize;
+	}
 
 	//SRV Descriptor Heap
 	hr = graphics.descriptors.AllocateHeapSlot(m_shadowMapInfo);
 	if (FAILED(hr)) { OutputDebugString(L"CGameScene::CreateShadowMapBuffer() Allocate SRV heap slot Failed\n"); return hr; }
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDesc.Texture2D.MipLevels = 1;
+	srvDesc.Texture2DArray.MipLevels = 1;
+	srvDesc.Texture2DArray.FirstArraySlice = 0;
+	srvDesc.Texture2DArray.ArraySize = 2;
 	graphics.device->CreateShaderResourceView(m_cpShadowMapBuffer.Get(), &srvDesc, m_shadowMapInfo.cpuHandle);
 
 	return S_OK;
@@ -439,6 +453,7 @@ void CGameScene::ReleaseObjects()
 	m_models.clear();
 	m_upBoxMesh.reset();
 	m_cpShadowMapBuffer.Reset();
+	m_cpDSVDescHeap.Reset();
 }
 
 void CGameScene::DrawShadowPass(CFrameConstants& constants)
@@ -451,32 +466,60 @@ void CGameScene::DrawShadowPass(CFrameConstants& constants)
 
 	// lightviewproj 바인딩
 	// OrthographicOffCenterLH로 투영 행렬 만들기 때문에, 뷰는 원점을 LookAt으로 두고 만듦.
+	CB_ShadowInfo shadowInfo;
+	shadowInfo.sunlightDir = Vector3::Normalize(XMFLOAT3(0.29f, -0.08f, 0.5f));
+	shadowInfo.shadowMapSize = config::stage::ShadowMapSize;
+
+	XMFLOAT3 lightPos = 
+		Vector3::Multiply(-config::stage::directionalLightDistance,
+			shadowInfo.sunlightDir);
 	XMFLOAT4X4 lightView =
 		Matrix4x4::LookAtLH(
-			Vector3::Multiply(-config::stage::directionalLightDistance,
-				Vector3::Normalize(XMFLOAT3(0.29f, -0.08f, 0.5f))),
+			lightPos,
 			XMFLOAT3(0.0f, 0.0f, 0.0f),
 			XMFLOAT3(0.0f, 1.0f, 0.0f)
 		);
 
+	XMFLOAT3 playerPos{ Vector3::TransformCoord(m_pPlayer->GetPosition(), lightView) };
+	float texelNear = config::stage::texelSizeWorld;
+	float texelFar = config::stage::texelSizeWorld * config::stage::orthoWHNearToFar;
+
 	//광원 좌표계 기준, 플레이어 좌표를 텍셀 사이즈에 맞게 내림 진행
 	//-> 직교 투영 행렬 영역이 텍셀 단위에 맞게 조정됨
 	//-> 쉐도우 맵이 텍셀 단위에 맞게 찍힘. 그림자 경계가 떨리는 문제 완화
-	XMFLOAT3 playerPos{ Vector3::TransformCoord(m_pPlayer->GetPosition(), lightView) };
-	playerPos.x = std::floor(playerPos.x / config::stage::texelSizeWorld) * config::stage::texelSizeWorld;
-	playerPos.y = std::floor(playerPos.y / config::stage::texelSizeWorld) * config::stage::texelSizeWorld;
+	XMFLOAT2 playerPosNear{};
+	playerPosNear.x = std::floor(playerPos.x / texelNear) * texelNear;
+	playerPosNear.y = std::floor(playerPos.y / texelNear) * texelNear;
 
-	float halfWH = config::stage::orthographicWH * 0.5f;
-	XMFLOAT4X4 lightProj =
+	//근거리 쉐도우 맵
+	float halfWH = config::stage::orthoWH * 0.5f;
+	XMFLOAT4X4 lightProjNear =
 		Matrix4x4::OrthographicOffCenterLH(
-			playerPos.x - halfWH,
-			playerPos.x + halfWH,
-			playerPos.y - halfWH,
-			playerPos.y + halfWH,
+			playerPosNear.x - halfWH,
+			playerPosNear.x + halfWH,
+			playerPosNear.y - halfWH,
+			playerPosNear.y + halfWH,
 			1.0f,
 			config::stage::directionalLightDistance * 2.0f
 		);
-	if (!constants.Bind(3, Matrix4x4::Transpose(Matrix4x4::Multiply(lightView, lightProj)))) return;
+	shadowInfo.lightViewProjNear = Matrix4x4::Transpose(Matrix4x4::Multiply(lightView, lightProjNear));
+	
+	//원거리 쉐도우 맵
+	//근거리 쉐도우 맵보다 5배 큰 영역을 찍음
+	XMFLOAT2 playerPosFar{};
+	playerPosFar.x = std::floor(playerPos.x / texelFar) * texelFar;
+	playerPosFar.y = std::floor(playerPos.y / texelFar) * texelFar;
+	halfWH = config::stage::orthoWH * config::stage::orthoWHNearToFar * 0.5f;
+	XMFLOAT4X4 lightProjFar =
+		Matrix4x4::OrthographicOffCenterLH(
+			playerPosFar.x - halfWH,
+			playerPosFar.x + halfWH,
+			playerPosFar.y - halfWH,
+			playerPosFar.y + halfWH,
+			1.0f,
+			config::stage::directionalLightDistance * 2.0f
+		);
+	shadowInfo.lightViewProjFar = Matrix4x4::Transpose(Matrix4x4::Multiply(lightView, lightProjFar));
 
 	// 쉐도우 맵 전이(PIXEL_SHADER_RESOURCE -> DEPTH_WRITE)
 	D3D12_RESOURCE_BARRIER resBarrier =
@@ -503,27 +546,52 @@ void CGameScene::DrawShadowPass(CFrameConstants& constants)
 	scissorRect.right = config::stage::ShadowMapSize;
 	scissorRect.bottom = config::stage::ShadowMapSize;
 	cpCommandList->RSSetScissorRects(1, &scissorRect);
+	
+	// 빌보드 관련 쉐이더 함수는 sceneInfo 데이터로 계산하므로
+		// 카메라 위치와 뷰/투영 행렬을 빛 기준으로 설정
+	CB_SceneInfo sceneInfo;
+	sceneInfo.view = Matrix4x4::Transpose(lightView);
+	sceneInfo.viewSky = m_spCamera->GetView();
+	sceneInfo.viewSky._41 = sceneInfo.viewSky._42 = sceneInfo.viewSky._43 = 0.0f;
+	sceneInfo.viewSky = Matrix4x4::Transpose(sceneInfo.viewSky);
+	sceneInfo.cameraPos = lightPos;
+	sceneInfo.fElapsedTime = m_fDeltaTime;
 
-	D3D12_CPU_DESCRIPTOR_HANDLE dsvCpuHandle{ 
-		m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart() 
-	};
-	cpCommandList->OMSetRenderTargets(0, nullptr, false, &dsvCpuHandle);
-	cpCommandList->ClearDepthStencilView(
-		dsvCpuHandle,
-		D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
-		1.0f, 0, 0, nullptr
-	);
+	D3D12_CPU_DESCRIPTOR_HANDLE dsvCpuHandle =
+		m_cpDSVDescHeap->GetCPUDescriptorHandleForHeapStart();
 
-	// ERenderState::Shadow PSO 고정
-	m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::Shadow);
-
-	// 3D 오브젝트들만 Draw 호출
-	for (const std::shared_ptr<CObjectBase>& object : m_vObjects)
+	//근거리와 원거리 쉐도우 맵 렌더링
+	for (int i = 0; i < 2; ++i)
 	{
-		if (!object->CastsShadow()) continue;
-		else if (object.get() == m_pLockMarker) continue; // 락온 표시 박스 제외
+		shadowInfo.cascadeIndex = i;
+		if (!constants.Bind(3, shadowInfo)) return;
 
-		object->DrawObject(constants);
+		cpCommandList->OMSetRenderTargets(0, nullptr, false, &dsvCpuHandle);
+		cpCommandList->ClearDepthStencilView(
+			dsvCpuHandle,
+			D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+			1.0f, 0, 0, nullptr
+		);
+
+		m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::Shadow);
+
+		// 3D 오브젝트들만 Draw 호출
+		for (const std::shared_ptr<CObjectBase>& object : m_vObjects)
+		{
+			if (!object->CastsShadow()) continue;
+			else if (object.get() == m_pLockMarker) continue; // 락온 표시 박스 제외
+
+			object->DrawObject(constants);
+		}
+		m_spShader->SetGraphicsPipeline(cpCommandList, ERenderState::BillboardShadow);
+		
+		//거리에 따른 투영 행렬 설정
+		sceneInfo.proj = Matrix4x4::Transpose(i == 0 ? lightProjNear : lightProjFar);
+		
+		if (!constants.Bind(2, sceneInfo)) return;
+		m_pTerrain->DrawGrasses(constants);
+
+		dsvCpuHandle.ptr += m_dsvIncrementSize;
 	}
 
 	// 쉐도우 맵 전이(DEPTH_WRITE -> PIXEL_SHADER_RESOURCE)

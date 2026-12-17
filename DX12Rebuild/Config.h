@@ -38,11 +38,12 @@ namespace config::stage
 	constexpr UINT MaxParticles = 2048;
 	constexpr UINT MaxEmitterSpawnPerFrame = 64;
 	constexpr UINT ShadowMapSize = 2048;
-	constexpr float orthographicWH = 100.0f; //조명 위치에서 쉐도우맵 찍는 범위
-	constexpr float texelSizeWorld = orthographicWH / ShadowMapSize; //쉐도우맵 1텍셀의 월드 기준 길이
-	inline INT ShadowMapBias = 400;
-	inline float ShadowMapSlopedScaledDepthBias = 2.34f;
-	inline float directionalLightDistance = 500.0f; //쉐도우맵 생성 시 방향광의 기준 거리
+	constexpr float orthoWH = 18.0f; //쉐도우맵 근거리에 사용될 직교 투영 행렬 크기
+	constexpr float orthoWHNearToFar = 7.0f; //쉐도우맵 근거리/원거리 직교 투영 행렬 크기 비율
+	constexpr float texelSizeWorld = orthoWH / ShadowMapSize; //쉐도우맵 1텍셀의 월드 기준 길이
+	inline INT ShadowMapBias = 150;
+	inline float ShadowMapSlopedScaledDepthBias = 1.5f;
+	inline float directionalLightDistance = 600.0f; //쉐도우맵 생성 시 방향광의 기준 거리
 	//-----------------------------------
 	constexpr float TerrainEdge = (TerrainSamples - 1) * 0.5f * TerrainHorizontalScale;
 	constexpr float UsableHalf = TerrainEdge - 24.0f;

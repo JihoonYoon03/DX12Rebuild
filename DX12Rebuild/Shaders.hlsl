@@ -32,14 +32,18 @@ cbuffer cbSceneInfo : register(b2)
 
 cbuffer cbShadowInfo : register(b3)
 {
-    matrix gmtxLightViewProj;
+    matrix gmtxLightViewProjNear;
+    matrix gmtxLightViewProjFar;
+    float3 sunlightDir;
+    uint   shadowMapSize;
+    uint   cascadeIndex;
 }
 
 Texture2D baseTex : register(t0);
 Texture2D normalMap : register(t1);
 Texture2D maskTex : register(t2);
 Texture2DArray grassTexArray : register(t3);
-Texture2D shadowMap : register(t4);
+Texture2DArray shadowMap : register(t4);
 
 SamplerState sampleWrap : register(s0);
 SamplerState sampleClamp : register(s1);
@@ -133,7 +137,8 @@ VS_PARTICLE VSParticle(VS_PARTICLE input)
 
 float4 VSShadow(VS_INPUT input) : SV_Position
 {
-    float4 pos = mul(mul(float4(input.pos, 1.0f), gmtxWorld), gmtxLightViewProj);
+    float4 pos = mul(mul(float4(input.pos, 1.0f), gmtxWorld),
+        cascadeIndex == 0 ? gmtxLightViewProjNear : gmtxLightViewProjFar);
     return pos;
 }
 
@@ -341,6 +346,25 @@ void GSParticleSO(point VS_PARTICLE input[1],
 
 ////////////////////////////////////////////////////////////////////////////////////
 
+float SampleShadow(float3 shadowUVW, float depth, float3 texelSize)
+{
+    float shadowFactor = 0.0f;
+    //인접 텍셀 샘플링해서 블렌딩 -> 경계 계단현상 완화, 반그림자 구현
+    //상단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(-1.0f, 1.0f, 0.0f) * texelSize, depth) * 1.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(0.0f, 1.0f, 0.0f) * texelSize, depth) * 2.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(1.0f, 1.0f, 0.0f) * texelSize, depth) * 1.0f / 20.0f;
+    //중단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(-1.0f, 0.0f, 0.0f) * texelSize, depth) * 2.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW, depth) * 8.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(1.0f, 0.0f, 0.0f) * texelSize, depth) * 2.0f / 20.0f;
+    //하단
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(-1.0f, -1.0f, 0.0f) * texelSize, depth) * 1.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(0.0f, -1.0f, 0.0f) * texelSize, depth) * 2.0f / 20.0f;
+    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUVW + float3(1.0f, -1.0f, 0.0f) * texelSize, depth) * 1.0f / 20.0f;
+    return shadowFactor;
+}
+
 //텍스쳐 사용 시 albedoColor는 텍스쳐 색상 사용
 float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
 {
@@ -349,18 +373,13 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     
     //Ambient
     float3 ambient = 0.2f * lightColor * albedoColor.rgb;
-    
-    //Diffuse
-    //임시 방향광
-    float3 lightDir = float3(0.29f, -0.08f, 0.5f);
-    lightDir = normalize(lightDir);
-    
-    float3 diffuse = saturate(dot(normal, -lightDir))
+        
+    float3 diffuse = saturate(dot(normal, -sunlightDir))
                         * lightColor
                         * albedoColor.rgb;
         
     //Specular
-    float3 refNormal = reflect(lightDir, normal);
+    float3 refNormal = reflect(sunlightDir, normal);
     
     float3 specular = float3(0.0f, 0.0f, 0.0f);
     if (fSpecularHighlight > 0.0f)
@@ -378,31 +397,44 @@ float4 Lighting(float3 worldPos, float3 normal, float4 albedoColor)
     
     //Shadow Mapping
     //광원 좌표계
-    float4 lightSpacePos = mul(float4(worldPos, 1.0f), gmtxLightViewProj);
+    float3 texelSize = 1.0f / shadowMapSize;
+    texelSize.z = 1.0f;
+    
+    float4 posNear = mul(float4(worldPos, 1.0f), gmtxLightViewProjNear);
     //원근 투영 나누기
-    float3 proj = lightSpacePos.xyz / lightSpacePos.w;
-    clamp(proj.z, 0.0f, 1.0f);
+    float3 projNear = posNear.xyz / posNear.w;
+    //현재 픽셀이 그림자 맵 경계면인지 판단
+    float edge = max(abs(projNear.x), abs(projNear.y));
     
-    //텍스쳐 좌표계로 변환
-    float2 shadowUV = float2(proj.x * 0.5f + 0.5f, -proj.y * 0.5f + 0.5f);
-    clamp(shadowUV, float2(0, 0), float2(1, 1));
+    float shadowFactor = 1.0f;
     
-    float shadowFactor = 0.0f;
-    float2 texelSize = 1.0f / 2048.0f * 0.5f; //ShadowMapSize. 0.5f->샘플링 시 좀 더 적은 범위 샘플링하도록
-
-    //가우시안 블러 형식으로 인접 비교값 가져와서 섞기
-    //상단
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, 1.0f) * texelSize, proj.z) * 1 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(0.0f, 1.0f) * texelSize, proj.z) * 2 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, 1.0f) * texelSize, proj.z) * 1 / 16;
-    //중단
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, 0.0f) * texelSize, proj.z) * 2 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV, proj.z) * 4 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, 0.0f) * texelSize, proj.z) * 2 / 16;
-    //하단
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(-1.0f, -1.0f) * texelSize, proj.z) * 1 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(0.0f, -1.0f) * texelSize, proj.z) * 2 / 16;
-    shadowFactor += shadowMap.SampleCmpLevelZero(sampleShadowMap, shadowUV + float2(1.0f, -1.0f) * texelSize, proj.z) * 1 / 16;
+    //근거리 그림자
+    if (edge < 0.85f)
+    {
+        float3 nearUVW = float3(projNear.x * 0.5f + 0.5f, -projNear.y * 0.5f + 0.5f, 0.0f);
+        shadowFactor = SampleShadow(nearUVW, saturate(projNear.z), texelSize);
+    }
+    else
+    {
+        float4 posFar = mul(float4(worldPos, 1.0f), gmtxLightViewProjFar);
+        float3 projFar = posFar.xyz / posFar.w;
+        float3 farUVW = float3(projFar.x * 0.5f + 0.5f, -projFar.y * 0.5f + 0.5f, 1.0f);
+        float farShadow = SampleShadow(farUVW, saturate(projFar.z), texelSize);
+        
+        //근거리-원거리 경계 부분 그림자
+        if (edge < 0.98f)
+        {
+            float3 nearUVW = float3(projNear.x * 0.5f + 0.5f, -projNear.y * 0.5f + 0.5f, 0.0f);
+            float nearShadow = SampleShadow(nearUVW, saturate(projNear.z), texelSize);
+            float blend = smoothstep(0.85f, 0.98f, edge);
+            shadowFactor = lerp(nearShadow, farShadow, blend);
+        }
+        //원거리 그림자
+        else
+        {
+            shadowFactor = farShadow;
+        }
+    }
     
     return float4(ambient + (diffuse + specular) * shadowFactor + f4EmissiveColor.rgb, albedoColor.a);
 }
@@ -415,15 +447,15 @@ float4 PSMain(VS_OUTPUT input) : SV_Target
 float4 PSTex(VS_OUTPUT input) : SV_Target
 {
     return Lighting(
-            input.wpos,
-            input.normal,
-            baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
+        input.wpos,
+        input.normal,
+        baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
 }
 
 //Unlit
 float4 PSSky(VS_OUTPUT input) : SV_Target
 {
-    return baseTex.Sample(sampleWrap, input.uv * f2Tiling);
+    return baseTex.Sample(sampleClamp, input.uv * f2Tiling);
 }
 
 float4 PSUnlit(VS_OUTPUT input) : SV_Target
@@ -448,9 +480,10 @@ float4 PSNormalMap(VS_OUTPUT input) : SV_Target
     //노멀맵은 일단 타일링 끄기 << 현재 지형 전체 형상을 노멀맵으로 딴 상태
     //기본 텍스쳐 색상 * 머터리얼 베이스 색상 * 노멀에 따른 빛 받는 양
     return Lighting(
-                   input.wpos,
-                   normal,
-                   baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor);
+        input.wpos,
+        normal,
+        baseTex.Sample(sampleWrap, input.uv * f2Tiling) * f4AlbedoColor
+    );
 
 }
 
@@ -479,6 +512,16 @@ float4 PSBillboard(GS_OUTPUT_BILLBOARD input) : SV_Target
     float weight = 0.5f;
     float4 colorModified = tex * (1 - weight) + BT601 * weight;
     return Lighting(input.wpos, input.normal, colorModified);
+}
+
+//쉐도우 맵에 빌보드 오브젝트 기록 시, 투명 부분은 제외하도록 하는 픽셀쉐이더
+//리턴값 없음.
+void PSBillboardShadow(GS_OUTPUT_BILLBOARD input)
+{
+    float3 uvw = float3(input.uv, input.index);
+    //텍스쳐 경계 번짐을 막기 위해 Clamp모드 샘플러 사용
+    float4 tex = grassTexArray.Sample(sampleClamp, uvw);
+    clip(tex.a - 0.1f);
 }
 
 float4 PSParticle(GS_OUTPUT_PARTICLE input) : SV_Target

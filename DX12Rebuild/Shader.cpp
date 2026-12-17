@@ -160,7 +160,7 @@ HRESULT CGraphicsShader::CreateRootSignature(const ComPtr<ID3D12Device>& cpDevic
 	rootParams[2].DescriptorTable.pDescriptorRanges = &SceneDescRange;
 	rootParams[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
-	//b3: LightViewProj
+	//b3: LightViewProjNear, Far
 	D3D12_DESCRIPTOR_RANGE LightDescRange;
 	LightDescRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
 	LightDescRange.NumDescriptors = 1;
@@ -558,9 +558,38 @@ HRESULT CGraphicsShader::CreateGraphicsPSO(const ComPtr<ID3D12Device>& cpDevice)
 	shadowPsoDesc.RasterizerState.DepthBias = config::stage::ShadowMapBias;
 	shadowPsoDesc.RasterizerState.DepthBiasClamp = 0.05f;
 	shadowPsoDesc.RasterizerState.SlopeScaledDepthBias = config::stage::ShadowMapSlopedScaledDepthBias;
+	shadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 	hr = cpDevice->CreateGraphicsPipelineState(&shadowPsoDesc,
 		IID_PPV_ARGS(m_cpPipelineState[ERenderState::Shadow].ReleaseAndGetAddressOf()));
-	if (FAILED(hr)) { OutputDebugString(L"shadow PSO Creation Failed\n"); return hr; }
+	if (FAILED(hr)) { OutputDebugString(L"Shadow PSO Creation Failed\n"); return hr; }
+
+	//BillboardShadow PSO
+
+	hr = CompileShaderFromFile(cpVS, L"Shaders.hlsl", "VSBillboard", "vs_5_0");
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile VSBillboard\n"); return hr; }
+	hr = CompileShaderFromFile(cpGS, L"Shaders.hlsl", "GSBillboardYaw", "gs_5_0");
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile GSBillboardYaw\n"); return hr; }
+	hr = CompileShaderFromFile(cpPS, L"Shaders.hlsl", "PSBillboardShadow", "ps_5_0");
+	if (FAILED(hr)) { OutputDebugString(L"CGraphicsShader::CreateGraphicsPSO() Failed to compile PSBillboardShadow\n"); return hr; }
+
+	auto billboardShadowPsoDesc = CreateGraphicsPipelineState(inputElemDescBillboard, 2);
+	billboardShadowPsoDesc.pRootSignature = m_cpRootSignature.Get();
+	billboardShadowPsoDesc.VS.BytecodeLength = cpVS->GetBufferSize();
+	billboardShadowPsoDesc.VS.pShaderBytecode = cpVS->GetBufferPointer();
+	billboardShadowPsoDesc.GS.BytecodeLength = cpGS->GetBufferSize();
+	billboardShadowPsoDesc.GS.pShaderBytecode = cpGS->GetBufferPointer();
+	billboardShadowPsoDesc.PS.BytecodeLength = cpPS->GetBufferSize();
+	billboardShadowPsoDesc.PS.pShaderBytecode = cpPS->GetBufferPointer();
+	billboardShadowPsoDesc.NumRenderTargets = 0;
+	billboardShadowPsoDesc.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
+	billboardShadowPsoDesc.RasterizerState.DepthBias = config::stage::ShadowMapBias;
+	billboardShadowPsoDesc.RasterizerState.DepthBiasClamp = 0.05f;
+	billboardShadowPsoDesc.RasterizerState.SlopeScaledDepthBias = config::stage::ShadowMapSlopedScaledDepthBias;
+	billboardShadowPsoDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	billboardShadowPsoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT;
+	hr = cpDevice->CreateGraphicsPipelineState(&billboardShadowPsoDesc,
+		IID_PPV_ARGS(m_cpPipelineState[ERenderState::BillboardShadow].ReleaseAndGetAddressOf()));
+	if (FAILED(hr)) { OutputDebugString(L"BillboardShadow PSO Creation Failed\n"); return hr; }
 
 	return S_OK;
 }

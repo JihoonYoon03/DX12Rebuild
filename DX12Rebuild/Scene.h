@@ -86,7 +86,7 @@ protected:
 	void DrawObjects(CFrameConstants& constants, bool screenSpace);
 	//-----------------------------------
 	std::shared_ptr<CCamera>					m_spCamera;
-	std::shared_ptr<CGraphicsShader>					m_spShader;
+	std::shared_ptr<CGraphicsShader>			m_spShader;
 
 	std::vector<std::shared_ptr<CObjectBase>>	m_vObjects;
 };
@@ -150,7 +150,8 @@ protected:
 	std::unique_ptr<CGameHud> m_upHud;
 
 	std::vector<CDamageableObject*> m_vEnemies;
-
+	
+	UINT							m_dsvIncrementSize;
 	ComPtr<ID3D12Resource>			m_cpShadowMapBuffer;
 	ComPtr<ID3D12DescriptorHeap>	m_cpDSVDescHeap;
 	DescHeapInfo					m_shadowMapInfo;

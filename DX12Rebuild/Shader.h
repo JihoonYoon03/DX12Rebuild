@@ -17,6 +17,7 @@ enum class ERenderState
 	ParticleSO,
 	ParticleRender,
 	Shadow,
+	BillboardShadow,
 	NumStates //상태 종류 카운트
 };
 
@@ -27,6 +28,15 @@ struct CB_SceneInfo
 	XMFLOAT4X4	viewSky;
 	XMFLOAT3	cameraPos;
 	float fElapsedTime = 0.0f;
+};
+
+struct CB_ShadowInfo
+{
+	XMFLOAT4X4	lightViewProjNear;
+	XMFLOAT4X4	lightViewProjFar;
+	XMFLOAT3	sunlightDir;
+	UINT		shadowMapSize;
+	UINT		cascadeIndex;
 };
 
 //Root Signature와 Shader Bytecode 지정 필요
