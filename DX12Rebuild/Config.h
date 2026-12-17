@@ -28,7 +28,7 @@ namespace config::stage
 	//-----------------------------------
 	//[직접 작성한 코드]
 	constexpr int TerrainSamples = 505;
-	constexpr int TerrainGrassInstanceMax = 100000;
+	constexpr int TerrainGrassInstanceMax = 60000;
 	constexpr float TerrainGrassSizeMax = 0.5f;	//m
 	constexpr float TerrainGrassRandomHeightCap = 0.1f; //최대 높이 제한에 랜덤성 부여
 	constexpr float TerrainGrassRandomMin = 0.7f;
